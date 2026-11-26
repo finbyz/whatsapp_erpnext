@@ -98,7 +98,9 @@ class Notification(_Notification):
 	def validate(self):
 		super().validate()
 
-		if not hasattr(_Notification, 'create_task') and self.channel == "Task":
+		# NewV16: productivity_next adds create_task through extend_doctype_class (a mixin placed before
+		# this class), so check the final class, not the core Notification class
+		if self.channel == "Task" and getattr(type(self), "create_task", None) is Notification.create_task:
 			frappe.throw("Task Notification is not supported without Productivity Next")
 
 	def create_task(self, doc, context):
