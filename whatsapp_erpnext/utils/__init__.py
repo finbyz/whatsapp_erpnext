@@ -27,7 +27,15 @@ def run_server_script_for_doc_event(doc, event):
                 "Notification",
                 notification_name
             )
-            send_template_message(noti_doc, doc)
+            # A WhatsApp failure (PDF generation, attachment limit, API error) must never block
+            # saving or submitting the document, so log it and carry on.
+            try:
+                send_template_message(noti_doc, doc)
+            except Exception:
+                frappe.log_error(
+                    title=f"WhatsApp notification failed: {notification_name} for {doc.doctype} {doc.name}",
+                    message=frappe.get_traceback(),
+                )
 
 
 def get_notifications_map():
