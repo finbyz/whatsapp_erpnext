@@ -4,13 +4,26 @@ from frappe.integrations.utils import make_post_request
 from frappe.utils.background_jobs import enqueue
 from whatsapp_erpnext.whatsapp_erpnext.doc_events.notification import save_whatsapp_log
 def schedule_whatsapp_comments():
+    # Off by default. Turn on per site with either:
+    #  - WhatsApp Settings > "Create Comment on Linked Document" (needs migrate), or
+    #  - site_config "whatsapp_create_comment_on_linked_doc": 1 (no migrate, restart only).
+    # On a site that is not migrated the settings field does not exist, so the job stays off.
+    settings = frappe.get_cached_doc("WhatsApp Settings")
+    if not (settings.get("create_comment_on_linked_doc") or frappe.conf.get("whatsapp_create_comment_on_linked_doc")):
+        return
+
+    filters = {
+        "comment": ('is','not set'),
+        # "to":("is",'set'),
+        # "from":("is",'set'),
+    }
+    comment_for = settings.get("comment_for") or frappe.conf.get("whatsapp_comment_for") or "Both"
+    if comment_for in ("Incoming", "Outgoing"):
+        filters["type"] = comment_for
+
     message = frappe.db.get_list(
         "WhatsApp Message",
-        {
-            "comment": ('is','not set'),
-            # "to":("is",'set'),
-            # "from":("is",'set'),
-        },
+        filters,
         order_by="message_datetime ASC",
         page_length=100,
     )

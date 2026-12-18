@@ -13,7 +13,10 @@
   "column_break_sfbvt",
   "phone_id",
   "business_id",
-  "webhook_verify_token"
+  "webhook_verify_token",
+  "comment_section",
+  "create_comment_on_linked_doc",
+  "comment_for"
  ],
  "fields": [
   {
@@ -50,12 +53,32 @@
    "fieldname": "webhook_verify_token",
    "fieldtype": "Data",
    "label": "Webhook Verify Token"
+  },
+  {
+   "fieldname": "comment_section",
+   "fieldtype": "Section Break",
+   "label": "Comments"
+  },
+  {
+   "default": "0",
+   "description": "When on, the scheduler adds each WhatsApp Message as a Comment on its linked document (Link To / Link Name).",
+   "fieldname": "create_comment_on_linked_doc",
+   "fieldtype": "Check",
+   "label": "Create Comment on Linked Document"
+  },
+  {
+   "default": "Both",
+   "depends_on": "eval:doc.create_comment_on_linked_doc",
+   "fieldname": "comment_for",
+   "fieldtype": "Select",
+   "label": "Comment For",
+   "options": "Both\nIncoming\nOutgoing"
   }
  ],
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2023-11-24 02:19:15.181558",
+ "modified": "2026-12-18 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "WhatsApp ERPNext",
  "name": "WhatsApp Settings",
