@@ -2,10 +2,21 @@ from . import __version__ as app_version
 
 app_name = "whatsapp_erpnext"
 app_title = "WhatsApp ERPNext"
-app_publisher = "Finbyz Tech Pvt. Ltd."
-app_description = "WhatsApp integration with ERPNext"
+app_publisher = "FinByz Tech Pvt Ltd"
+app_description = "Send ERPNext notifications and documents on WhatsApp through the Meta WhatsApp Cloud API, with approved templates, delivery status, retries and a WhatsApp chat page in the desk"
 app_email = "info@finbyz.tech"
-app_license = "MIT"
+app_license = "gpl-3.0"
+
+required_apps = ["erpnext"]
+
+add_to_apps_screen = [
+	{
+		"name": "whatsapp_erpnext",
+		"logo": "/assets/whatsapp_erpnext/images/whatsapp_erpnext-logo.svg",
+		"title": "WhatsApp",
+		"route": "/app/whatsapp-chat",
+	}
+]
 
 # Includes in <head>
 # ------------------

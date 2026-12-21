@@ -1,9 +1,10 @@
 [project]
 name = "whatsapp_erpnext"
 authors = [
-    { name = "Finbyz Tech Pvt Ltd", email = "info@finbyz.com" }
+    { name = "FinByz Tech Pvt Ltd", email = "info@finbyz.tech" }
 ]
-description = "WhatsApp integration with ERPNext"
+description = "Send ERPNext notifications and documents on WhatsApp through the Meta WhatsApp Cloud API"
+license = { file = "license.txt" }
 requires-python = ">=3.10"
 readme = "README.md"
 dynamic = ["version"]
