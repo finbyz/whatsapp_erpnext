@@ -133,21 +133,9 @@ doc_events = {
         "validate": "whatsapp_erpnext.whatsapp_erpnext.doc_events.notification.validate",
         "after_insert": "whatsapp_erpnext.whatsapp_erpnext.doc_events.notification.after_insert"
 	},
-    "*": {
-        "before_insert": "whatsapp_erpnext.utils.run_server_script_for_doc_event",
-        "after_insert": "whatsapp_erpnext.utils.run_server_script_for_doc_event",
-        "before_validate": "whatsapp_erpnext.utils.run_server_script_for_doc_event",
-        "validate": "whatsapp_erpnext.utils.run_server_script_for_doc_event",
-        "on_update": "whatsapp_erpnext.utils.run_server_script_for_doc_event",
-        "before_submit": "whatsapp_erpnext.utils.run_server_script_for_doc_event",
-        "on_submit": "whatsapp_erpnext.utils.run_server_script_for_doc_event",
-        "before_cancel": "whatsapp_erpnext.utils.run_server_script_for_doc_event",
-        "on_cancel": "whatsapp_erpnext.utils.run_server_script_for_doc_event",
-        "on_trash": "whatsapp_erpnext.utils.run_server_script_for_doc_event",
-        "after_delete": "whatsapp_erpnext.utils.run_server_script_for_doc_event",
-        "before_update_after_submit": "whatsapp_erpnext.utils.run_server_script_for_doc_event",
-        "on_update_after_submit": "whatsapp_erpnext.utils.run_server_script_for_doc_event"
-    }
+    # NewV16: the "*" hook to utils.run_server_script_for_doc_event was removed. Frappe already runs every
+    # enabled Notification (Event = Method included) through override.notification.Notification.send, which
+    # sends the WhatsApp template; the hook sent the same message a second time.
 }
 
 # Scheduled Tasks
