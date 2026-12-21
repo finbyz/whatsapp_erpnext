@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+<defs><linearGradient id="abg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#235a8a"/><stop offset=".55" stop-color="#11283f"/><stop offset="1" stop-color="#08131f"/></linearGradient>
+<radialGradient id="agl" cx=".3" cy=".22" r=".7"><stop offset="0" stop-color="#2f9bd4" stop-opacity=".45"/><stop offset="1" stop-color="#2f9bd4" stop-opacity="0"/></radialGradient></defs>
+<rect width="512" height="512" rx="136" fill="url(#abg)"/>
+<rect width="512" height="512" rx="136" fill="url(#agl)"/>
+<rect x="1" y="1" width="510" height="510" rx="135" fill="none" stroke="#fff" stroke-opacity=".10" stroke-width="2"/>
+<ellipse cx="256" cy="372" rx="175" ry="46" fill="#2f9bd4" opacity=".30"/>
+<g transform="translate(0 30) matrix(50.23 29 -50.23 29 231 146)" fill="#b3d1ea"><rect x="0" y="0" width="4" height="3" rx="0.6"/><polygon points="0.7,2.8 1.7,2.8 0.5,4.0"/></g>
+<g transform="translate(0 28) matrix(50.23 29 -50.23 29 231 146)" fill="#b3d1ea"><rect x="0" y="0" width="4" height="3" rx="0.6"/><polygon points="0.7,2.8 1.7,2.8 0.5,4.0"/></g>
+<g transform="translate(0 26) matrix(50.23 29 -50.23 29 231 146)" fill="#b3d1ea"><rect x="0" y="0" width="4" height="3" rx="0.6"/><polygon points="0.7,2.8 1.7,2.8 0.5,4.0"/></g>
+<g transform="translate(0 24) matrix(50.23 29 -50.23 29 231 146)" fill="#b3d1ea"><rect x="0" y="0" width="4" height="3" rx="0.6"/><polygon points="0.7,2.8 1.7,2.8 0.5,4.0"/></g>
+<g transform="translate(0 22) matrix(50.23 29 -50.23 29 231 146)" fill="#b3d1ea"><rect x="0" y="0" width="4" height="3" rx="0.6"/><polygon points="0.7,2.8 1.7,2.8 0.5,4.0"/></g>
+<g transform="translate(0 20) matrix(50.23 29 -50.23 29 231 146)" fill="#b3d1ea"><rect x="0" y="0" width="4" height="3" rx="0.6"/><polygon points="0.7,2.8 1.7,2.8 0.5,4.0"/></g>
+<g transform="translate(0 18) matrix(50.23 29 -50.23 29 231 146)" fill="#b3d1ea"><rect x="0" y="0" width="4" height="3" rx="0.6"/><polygon points="0.7,2.8 1.7,2.8 0.5,4.0"/></g>
+<g transform="translate(0 16) matrix(50.23 29 -50.23 29 231 146)" fill="#b3d1ea"><rect x="0" y="0" width="4" height="3" rx="0.6"/><polygon points="0.7,2.8 1.7,2.8 0.5,4.0"/></g>
+<g transform="translate(0 14) matrix(50.23 29 -50.23 29 231 146)" fill="#b3d1ea"><rect x="0" y="0" width="4" height="3" rx="0.6"/><polygon points="0.7,2.8 1.7,2.8 0.5,4.0"/></g>
+<g transform="translate(0 12) matrix(50.23 29 -50.23 29 231 146)" fill="#b3d1ea"><rect x="0" y="0" width="4" height="3" rx="0.6"/><polygon points="0.7,2.8 1.7,2.8 0.5,4.0"/></g>
+<g transform="translate(0 10) matrix(50.23 29 -50.23 29 231 146)" fill="#b3d1ea"><rect x="0" y="0" width="4" height="3" rx="0.6"/><polygon points="0.7,2.8 1.7,2.8 0.5,4.0"/></g>
+<g transform="translate(0 8) matrix(50.23 29 -50.23 29 231 146)" fill="#b3d1ea"><rect x="0" y="0" width="4" height="3" rx="0.6"/><polygon points="0.7,2.8 1.7,2.8 0.5,4.0"/></g>
+<g transform="translate(0 6) matrix(50.23 29 -50.23 29 231 146)" fill="#b3d1ea"><rect x="0" y="0" width="4" height="3" rx="0.6"/><polygon points="0.7,2.8 1.7,2.8 0.5,4.0"/></g>
+<g transform="translate(0 4) matrix(50.23 29 -50.23 29 231 146)" fill="#e6f2fb"><rect x="0" y="0" width="4" height="3" rx="0.6"/><polygon points="0.7,2.8 1.7,2.8 0.5,4.0"/></g>
+<g transform="translate(0 2) matrix(50.23 29 -50.23 29 231 146)" fill="#e6f2fb"><rect x="0" y="0" width="4" height="3" rx="0.6"/><polygon points="0.7,2.8 1.7,2.8 0.5,4.0"/></g>
+<g transform="matrix(50.23 29 -50.23 29 231 146)" fill="#ffffff"><rect x="0" y="0" width="4" height="3" rx="0.6"/><polygon points="0.7,2.8 1.7,2.8 0.5,4.0"/></g>
+<g transform="matrix(50.23 29 -50.23 29 231 146)"><rect x="0.45" y="0.5" width="2.6" height="0.38" rx="0.19" fill="#4fb2e8"/><rect x="0.45" y="1.15" width="1.9" height="0.38" rx="0.19" fill="#2f72ab"/><rect x="0.45" y="1.8" width="2.3" height="0.38" rx="0.19" fill="#4fb2e8"/><polyline points="2.2,2.15 2.6,2.6 3.25,1.75" fill="none" stroke="#f7a62f" stroke-width="0.28" stroke-linecap="round" stroke-linejoin="round"/><polyline points="2.85,2.45 3.0,2.6 3.65,1.75" fill="none" stroke="#f7a62f" stroke-width="0.28" stroke-linecap="round" stroke-linejoin="round"/></g></svg>

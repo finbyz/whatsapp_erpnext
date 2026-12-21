@@ -1,5 +1,7 @@
 # Copyright (c) 2018, Frappe Technologies and contributors
 # License: MIT. See LICENSE
+# Parts of this file are adapted from Frappe Framework's Notification doctype (MIT licence, notice kept above).
+# FinByz changes: Copyright (c) 2023, FinByz Tech Pvt Ltd, released with this app under GPL v3 (see license.txt).
 
 import json
 import os
