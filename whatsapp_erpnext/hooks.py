@@ -23,7 +23,7 @@ add_to_apps_screen = [
 
 # include js, css files in header of desk.html
 # app_include_css = "/assets/whatsapp_erpnext/css/whatsapp_erpnext.css"
-# app_include_js = "/assets/whatsapp_erpnext/js/whatsapp_erpnext.js"
+app_include_js = "/assets/whatsapp_erpnext/js/timeline_lazy.js?v=16.4.0"
 
 # include js, css files in header of web template
 # web_include_css = "/assets/whatsapp_erpnext/css/whatsapp_erpnext.css"
