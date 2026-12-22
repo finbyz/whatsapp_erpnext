@@ -22,6 +22,7 @@ SYNC_ROLE = "Team WhatsApp Sync"
 MAX_MEDIA = 2 * 1024 * 1024
 LINK_ORDER = ("Customer", "Lead", "Supplier", "Prospect", "Opportunity", "Sales Partner")
 MAX_GROUP_MEMBERS = 15
+MAX_NAMED_GROUP_MEMBERS = 25  # when the group name has FinByz (Mukesh, 22 Dec 2026)
 MEDIA_TYPES = {"image": "image", "sticker": "image", "video": "video", "audio": "audio", "ptt": "audio",
                "document": "document"}
 CACHE_KEY = "team_whatsapp_number_index"
@@ -148,7 +149,11 @@ def _party_index():
 	return out
 
 
-def group_link(numbers, parties, calls_project, project_customer, open_projects):
+def group_limit(name):
+	return MAX_NAMED_GROUP_MEMBERS if "finbyz" in (name or "").lower() else MAX_GROUP_MEMBERS
+
+
+def group_link(numbers, parties, calls_project, project_customer, open_projects, limit=MAX_GROUP_MEMBERS):
 	"""Customer (or Supplier) and Project of a group, None when no customer or supplier number is in it.
 
 	One customer: that customer. Several: the one we bill, which ERP holds as Customer.default_calls_project ->
@@ -156,7 +161,7 @@ def group_link(numbers, parties, calls_project, project_customer, open_projects)
 	Without that, the customer with an open project, then the one with most numbers in the group.
 	"""
 	numbers = {last10(n) for n in numbers or []} - {""}
-	if not numbers or len(numbers) > MAX_GROUP_MEMBERS:
+	if not numbers or len(numbers) > limit:
 		return None
 	count = {"Customer": {}, "Supplier": {}}
 	for n in numbers:
@@ -279,7 +284,8 @@ def match_groups(groups):
 			open_projects.setdefault(customer, []).append(name)
 	out = {}
 	for g in (groups or [])[:500]:
-		link = group_link(g.get("numbers"), parties, calls_project, project_customer, open_projects)
+		link = group_link(g.get("numbers"), parties, calls_project, project_customer, open_projects,
+						  group_limit(g.get("name")))
 		if link:
 			out[g["jid"]] = link
 	return out
