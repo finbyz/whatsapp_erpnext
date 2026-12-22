@@ -14,6 +14,8 @@ def schedule_whatsapp_comments():
 
     filters = {
         "comment": ('is','not set'),
+        # Team WhatsApp rows must never become Comments (visible to every reader of the record)
+        "source": ("is", "not set"),
         # "to":("is",'set'),
         # "from":("is",'set'),
     }
@@ -84,7 +86,8 @@ def bg_message_contact_generation():
     message = frappe.db.get_list(
         "WhatsApp Message",
         filters={
-            "contact_not_found": 0  # Only include unchecked
+            "contact_not_found": 0,  # Only include unchecked
+            "source": ("is", "not set"),  # Team WhatsApp rows are linked when they are stored
         },
         or_filters=[
             {"link_to": ('is', 'not set')},

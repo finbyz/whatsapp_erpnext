@@ -126,6 +126,24 @@ doctype_js = {
 #	"Event": "frappe.desk.doctype.event.event.has_permission",
 # }
 
+# Team WhatsApp (22 Dec 2026): rows from members' company numbers are visible only to the member and the people above
+# them in Reports-To; shown on timelines without Comments. See team_whatsapp.py.
+permission_query_conditions = {
+	"WhatsApp Message": "whatsapp_erpnext.team_whatsapp.permission_query_conditions",
+}
+
+has_permission = {
+	"WhatsApp Message": "whatsapp_erpnext.team_whatsapp.has_permission",
+}
+
+additional_timeline_content = {
+	"Customer": ["whatsapp_erpnext.team_whatsapp.timeline"],
+	"Lead": ["whatsapp_erpnext.team_whatsapp.timeline"],
+	"Supplier": ["whatsapp_erpnext.team_whatsapp.timeline"],
+	"Prospect": ["whatsapp_erpnext.team_whatsapp.timeline"],
+	"Contact": ["whatsapp_erpnext.team_whatsapp.timeline"],
+}
+
 # DocType Class
 # ---------------
 # Override standard doctype classes

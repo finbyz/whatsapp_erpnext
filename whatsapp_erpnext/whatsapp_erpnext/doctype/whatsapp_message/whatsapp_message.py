@@ -9,6 +9,8 @@ from frappe import _
 
 class WhatsAppMessage(Document):
 	def before_insert(self):
+		if self.get("source") == "Team WhatsApp":
+			return  # a copy of a chat from a member's own number: already sent, never send again
 		if self.type == 'Outgoing' and self.message_type != 'Template':
 			if self.attach and not self.attach.startswith("http"):
 				link = frappe.utils.get_url() + '/'+ self.attach

@@ -3,6 +3,15 @@
 
 frappe.ui.form.on('WhatsApp Message', {
 	refresh: function(frm) {
+		if (frm.doc.source == 'Team WhatsApp') {
+			// Read-only copy from a team member's company number: show the media, no Reply/Retry
+			frm.disable_form();
+			if (frm.doc.attach && frm.fields_dict.media_preview) {
+				frappe.call({method: "whatsapp_erpnext.team_whatsapp.preview", args: {name: frm.doc.name}})
+					.then(r => frm.fields_dict.media_preview.$wrapper.html(r.message || ""));
+			}
+			return;
+		}
 		if (frm.doc.type == 'Incoming'){
 			frm.add_custom_button(__("Reply"), function(){
 				frappe.new_doc("WhatsApp Message", {"to": frm.doc.from});
