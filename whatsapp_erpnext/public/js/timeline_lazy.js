@@ -1,7 +1,7 @@
-// Customer and Lead: draw the timeline 30 entries at a time while scrolling, instead of all of it on opening.
+// Customer, Lead, Supplier and Project: draw the timeline 30 entries at a time while scrolling, instead of all of it on opening.
 // Long-running customers have 1,500+ entries (mostly call logs), about 59,000 page elements (22 Dec 2026).
 (function () {
-	const DOCTYPES = ["Customer", "Lead"];
+	const DOCTYPES = ["Customer", "Lead", "Supplier", "Project"];
 	const PAGE = 30;
 	const Base = window.frappe && frappe.ui && frappe.ui.BaseTimeline;
 	if (!Base || Base.prototype.lazy_show) return;
