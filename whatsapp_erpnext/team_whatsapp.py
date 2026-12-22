@@ -22,7 +22,7 @@ SYNC_ROLE = "Team WhatsApp Sync"
 MAX_MEDIA = 2 * 1024 * 1024
 LINK_ORDER = ("Customer", "Lead", "Supplier", "Prospect", "Opportunity", "Sales Partner")
 MAX_GROUP_MEMBERS = 15
-MAX_NAMED_GROUP_MEMBERS = 25  # when the group name has FinByz (Mukesh, 22 Dec 2026)
+MAX_NAMED_GROUP_MEMBERS = 35  # when the group name has FinByz and a customer number is in it (Mukesh, 22 Dec 2026)
 MEDIA_TYPES = {"image": "image", "sticker": "image", "video": "video", "audio": "audio", "ptt": "audio",
                "document": "document"}
 CACHE_KEY = "team_whatsapp_number_index"
@@ -170,7 +170,7 @@ def group_link(numbers, parties, calls_project, project_customer, open_projects,
 				count[dt][name] = count[dt].get(name, 0) + 1
 	customers = count["Customer"]
 	if not customers:
-		if not count["Supplier"]:
+		if not count["Supplier"] or len(numbers) > MAX_GROUP_MEMBERS:
 			return None
 		best = min(count["Supplier"], key=lambda x: (-count["Supplier"][x], x))
 		return {"link_doctype": "Supplier", "link_name": best, "project": None}
