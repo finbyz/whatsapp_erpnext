@@ -1,7 +1,9 @@
 # Team WhatsApp -> ERP (22 Dec 2026).
 # Business chats from members' company WhatsApp numbers (wateam.finbyz.tech gateway) are stored as WhatsApp Message
 # rows with source = "Team WhatsApp". Only 1:1 chats whose number belongs to a Contact of a Customer / Lead /
-# Supplier / Prospect ... are sent; personal, colleague and group chats never leave the member's own store.
+# Supplier / Prospect ... are sent, plus customer groups (see match_groups); personal, family, community, archived and
+# colleague chats never leave the member's own store. A group message is stored once; wa_visible_to lists the members
+# whose own WhatsApp holds it, and they and the people above them may read it.
 # Privacy: a Team WhatsApp row is visible only to the member it came from and to people above that member in the
 # Reports-To chain (Administrator sees all). It never becomes a Comment (Comments are visible to every reader of the
 # Customer); it shows on timelines through additional_timeline_content with the same rule.
@@ -10,6 +12,7 @@ import base64
 import json
 import mimetypes
 import re
+from urllib.parse import quote
 
 import frappe
 from frappe.utils import cint, escape_html, get_datetime, getdate
@@ -18,21 +21,31 @@ SOURCE = "Team WhatsApp"
 SYNC_ROLE = "Team WhatsApp Sync"
 MAX_MEDIA = 2 * 1024 * 1024
 LINK_ORDER = ("Customer", "Lead", "Supplier", "Prospect", "Opportunity", "Sales Partner")
-TIMELINE_DOCTYPES = ("Customer", "Lead", "Supplier", "Prospect", "Contact")
+MAX_GROUP_MEMBERS = 15
 MEDIA_TYPES = {"image": "image", "sticker": "image", "video": "video", "audio": "audio", "ptt": "audio",
                "document": "document"}
 CACHE_KEY = "team_whatsapp_number_index"
 
+# ignore_user_permissions: many users have a User Permission on their own Employee, which would hide their reportees' and
+# shared group rows. Access is decided by permission_query_conditions / has_permission below, which are stricter.
 CUSTOM_FIELDS = {
 	"WhatsApp Message": [
 		{"fieldname": "source", "label": "Source", "fieldtype": "Select", "options": "\nTeam WhatsApp",
 		 "insert_after": "type", "read_only": 1, "in_standard_filter": 1},
 		{"fieldname": "wa_employee", "label": "Team Member", "fieldtype": "Link", "options": "Employee",
-		 "insert_after": "source", "read_only": 1, "in_standard_filter": 1, "depends_on": "eval:doc.wa_employee"},
+		 "insert_after": "source", "read_only": 1, "in_standard_filter": 1, "ignore_user_permissions": 1, "depends_on": "eval:doc.wa_employee"},
 		{"fieldname": "wa_employee_name", "label": "Team Member Name", "fieldtype": "Data",
 		 "fetch_from": "wa_employee.employee_name", "insert_after": "wa_employee", "read_only": 1,
 		 "in_list_view": 1, "depends_on": "eval:doc.wa_employee"},
 		{"fieldname": "chat_jid", "label": "Chat", "fieldtype": "Data", "insert_after": "conversation_id",
+		 "read_only": 1, "hidden": 1},
+		{"fieldname": "wa_group", "label": "WhatsApp Group", "fieldtype": "Data", "insert_after": "wa_employee_name",
+		 "read_only": 1, "in_standard_filter": 1, "depends_on": "eval:doc.wa_group"},
+		{"fieldname": "wa_sender", "label": "Sender", "fieldtype": "Data", "insert_after": "wa_group",
+		 "read_only": 1, "depends_on": "eval:doc.wa_group"},
+		{"fieldname": "wa_project", "label": "Project", "fieldtype": "Link", "options": "Project",
+		 "insert_after": "wa_sender", "read_only": 1, "ignore_user_permissions": 1, "depends_on": "eval:doc.wa_project"},
+		{"fieldname": "wa_visible_to", "label": "Visible To", "fieldtype": "Small Text", "insert_after": "chat_jid",
 		 "read_only": 1, "hidden": 1},
 		{"fieldname": "media_preview", "label": "Media", "fieldtype": "HTML", "insert_after": "attach"},
 	]
@@ -51,7 +64,10 @@ def setup():
 	if not frappe.db.exists("Custom DocPerm", {"parent": "WhatsApp Message", "role": "Employee", "permlevel": 0}):
 		add_permission("WhatsApp Message", "Employee", 0)
 	update_permission_property("WhatsApp Message", "Employee", 0, "read", 1)
-	frappe.db.add_index("WhatsApp Message", ["message_id"])
+	for fields in (["message_id"], ["source", "wa_employee", "message_datetime"],
+				   ["link_to", "link_name", "message_datetime"], ["contact"], ["wa_project"], ["wa_group"],
+				   ["message_datetime"]):
+		frappe.db.add_index("WhatsApp Message", fields)
 	frappe.clear_cache(doctype="WhatsApp Message")
 
 
@@ -85,6 +101,65 @@ def _number_index():
 	return idx
 
 
+def _party_index():
+	"""last 10 digits -> every Customer and Supplier that number's contacts belong to (own staff excluded)."""
+	staff = {last10(n) for (n,) in frappe.db.sql(
+		"select cell_number from tabEmployee where status = 'Active' and ifnull(cell_number, '') != ''")}
+	# our own companies are also saved as Customer / Supplier; they must not claim a group
+	norm = lambda n: " ".join(re.sub(r"\b(pvt|private|ltd|limited|fze|llp)\b", " ", re.sub(r"[^a-z0-9]", " ", (n or "").lower())).split())
+	own = {norm(c) for c in frappe.get_all("Company", pluck="name")} - {""}
+	out = {}
+	for phone, dt, dn in frappe.db.sql(
+		"""select distinct cp.phone, dl.link_doctype, dl.link_name from `tabContact Phone` cp
+		join `tabDynamic Link` dl on dl.parent = cp.parent and dl.parenttype = 'Contact'
+		where cp.parenttype = 'Contact' and dl.link_doctype in ('Customer', 'Supplier')"""):
+		k = last10(phone)
+		if k and k not in staff and norm(dn) not in own:
+			out.setdefault(k, {}).setdefault(dt, set()).add(dn)
+	return out
+
+
+def group_link(numbers, parties, calls_project, project_customer, open_projects):
+	"""Customer (or Supplier) and Project of a group, None when no customer or supplier number is in it.
+
+	One customer: that customer. Several: the one we bill, which ERP holds as Customer.default_calls_project ->
+	Project.customer (Lorenzo and Millennium Vitrified -> project Millennium Tiles -> Millennium Inframarket).
+	Without that, the customer with an open project, then the one with most numbers in the group.
+	"""
+	numbers = {last10(n) for n in numbers or []} - {""}
+	if not numbers or len(numbers) > MAX_GROUP_MEMBERS:
+		return None
+	count = {"Customer": {}, "Supplier": {}}
+	for n in numbers:
+		for dt, names in parties.get(n, {}).items():
+			for name in names:
+				count[dt][name] = count[dt].get(name, 0) + 1
+	customers = count["Customer"]
+	if not customers:
+		if not count["Supplier"]:
+			return None
+		best = min(count["Supplier"], key=lambda x: (-count["Supplier"][x], x))
+		return {"link_doctype": "Supplier", "link_name": best, "project": None}
+	project = None
+	if len(customers) == 1:
+		customer = next(iter(customers))
+		project = calls_project.get(customer)
+	else:
+		votes = {}
+		for c, n in customers.items():
+			p = calls_project.get(c)
+			if p and project_customer.get(p):
+				votes[p] = votes.get(p, 0) + n
+		if votes:
+			project = min(votes, key=lambda x: (-votes[x], x))
+			customer = project_customer[project]
+		else:
+			customer = min(customers, key=lambda c: (not open_projects.get(c), -customers[c], c))
+	if not project and len(open_projects.get(customer) or []) == 1:
+		project = open_projects[customer][0]
+	return {"link_doctype": "Customer", "link_name": customer, "project": project}
+
+
 def chain_employees(user=None):
 	"""The user's Employee plus everyone below them in Reports-To; None = everything (Administrator)."""
 	user = user or frappe.session.user
@@ -111,14 +186,21 @@ def _sees_official(user):
 
 
 # ------------------------------------------------------------------ permission hooks
+def _member_condition(emps):
+	"""Row came from one of these members, or is a group message one of them also has. instr: no % in the SQL."""
+	t = "`tabWhatsApp Message`"
+	shared = " or ".join(f"instr({t}.wa_visible_to, {frappe.db.escape(',' + e + ',')})" for e in sorted(emps))
+	return (f"({t}.wa_employee in ({', '.join(frappe.db.escape(e) for e in sorted(emps))})"
+			f" or (ifnull({t}.wa_visible_to, '') != '' and ({shared})))")
+
+
 def permission_query_conditions(user=None):
 	user = user or frappe.session.user
 	emps = chain_employees(user)
 	if emps is None:
 		return ""
 	t = "`tabWhatsApp Message`"
-	team = (f"({t}.source = 'Team WhatsApp' and {t}.wa_employee in ({', '.join(frappe.db.escape(e) for e in sorted(emps))}))"
-			if emps else "1=0")
+	team = f"({t}.source = 'Team WhatsApp' and {_member_condition(emps)})" if emps else "1=0"
 	if _sees_official(user):
 		return f"(ifnull({t}.source, '') != 'Team WhatsApp' or {team})"
 	return team
@@ -133,7 +215,8 @@ def has_permission(doc, ptype=None, user=None, debug=False):
 	if ptype not in (None, "read", "select", "print", "email", "export", "report"):
 		return False  # team rows are a read-only record
 	emps = chain_employees(user)
-	return bool(emps and doc.get("wa_employee") in emps)
+	members = {doc.get("wa_employee"), *(doc.get("wa_visible_to") or "").split(",")} - {None, ""}
+	return bool(emps and members & emps)
 
 
 # ------------------------------------------------------------------ API for the gateway
@@ -152,7 +235,42 @@ def match_numbers(numbers):
 
 
 @frappe.whitelist(methods=["POST"])
-def ingest(member_email, own_number, messages):
+def match_groups(groups):
+	"""groups: [{jid, name, numbers}] -> {jid: {link_doctype, link_name, project}} for groups with a customer or supplier."""
+	_require_sync_role()
+	groups = json.loads(groups) if isinstance(groups, str) else groups
+	parties = _party_index()
+	calls_project = dict(frappe.db.sql(
+		"select name, default_calls_project from tabCustomer where ifnull(default_calls_project, '') != ''"))
+	project_customer, open_projects = {}, {}
+	for name, customer, status in frappe.db.sql(
+		"select name, customer, status from tabProject where ifnull(customer, '') != ''"):
+		project_customer[name] = customer
+		if status == "Open":
+			open_projects.setdefault(customer, []).append(name)
+	out = {}
+	for g in (groups or [])[:500]:
+		link = group_link(g.get("numbers"), parties, calls_project, project_customer, open_projects)
+		if link:
+			out[g["jid"]] = link
+	return out
+
+
+@frappe.whitelist(methods=["POST"])
+def known_messages(chat_jid, message_ids):
+	"""Group messages already stored with nothing missing, so the next member's phone need not download the media."""
+	_require_sync_role()
+	ids = json.loads(message_ids) if isinstance(message_ids, str) else message_ids
+	if not ids:
+		return []
+	return [r[0] for r in frappe.db.sql(
+		"""select message_id from `tabWhatsApp Message` where message_id in %(ids)s and chat_jid = %(jid)s
+		and source = 'Team WhatsApp' and (content_type = 'text' or ifnull(attach, '') != '')""",
+		{"ids": tuple(ids[:500]), "jid": chat_jid})]
+
+
+@frappe.whitelist(methods=["POST"])
+def ingest(member_email, own_number, messages, group=None):
 	"""Store a batch of business messages for one member. Idempotent on (message_id, member)."""
 	_require_sync_role()
 	messages = json.loads(messages) if isinstance(messages, str) else messages
@@ -160,6 +278,9 @@ def ingest(member_email, own_number, messages):
 							  as_dict=True)
 	if not emp:
 		frappe.throw(f"No active Employee for {member_email}")
+	group = json.loads(group) if isinstance(group, str) else group
+	if group:
+		return _ingest_group(emp, own_number, group, messages or [])
 	idx = _number_index()
 	stored = skipped = 0
 	for m in (messages or [])[:200]:
@@ -175,7 +296,54 @@ def ingest(member_email, own_number, messages):
 	return {"stored": stored, "skipped": skipped}
 
 
-def _insert(emp, own_number, peer, link, m, mid):
+def _ingest_group(emp, own_number, group, messages):
+	if group.get("link_doctype") not in ("Customer", "Supplier") or not frappe.db.exists(
+		group["link_doctype"], group.get("link_name")):
+		frappe.throw("Group without a customer or supplier")
+	idx = _number_index()
+	staff = {last10(n): e for n, e in frappe.db.sql(
+		"select cell_number, employee_name from tabEmployee where status = 'Active' and ifnull(cell_number, '') != ''")}
+	stored = skipped = 0
+	for m in messages[:200]:
+		mid = (m.get("message_id") or "")[:140]
+		if not mid:
+			skipped += 1
+			continue
+		mine = cint(m.get("from_me"))
+		old = frappe.db.get_value("WhatsApp Message", {"message_id": mid, "chat_jid": group["jid"], "source": SOURCE},
+								  ["name", "wa_visible_to", "attach", "message"], as_dict=True)
+		if old:
+			# another member's copy of the same message: share the row instead of storing it twice
+			change = {}
+			if f",{emp.name}," not in (old.wa_visible_to or ""):
+				change["wa_visible_to"] = (old.wa_visible_to or ",") + emp.name + ","
+			if change and mine:
+				change.update({"type": "Outgoing", "wa_sender": emp.employee_name})
+			if change:
+				frappe.db.set_value("WhatsApp Message", old.name, change, update_modified=False)
+			if not old.attach and _attach(old.name, m, mid):
+				# the first phone could not fetch this file, this one could: drop the "not available" note
+				frappe.db.set_value("WhatsApp Message", old.name, "message", re.sub(
+					r"(<br>)?\[\w+ no longer available on WhatsApp[^\]]*\]", "", old.message or ""), update_modified=False)
+			skipped += 1
+			continue
+		number = m.get("peer") or ""
+		person = idx.get(last10(number)) or {}
+		ours = staff.get(last10(number)) if last10(number) else None
+		sender = emp.employee_name if mine else (ours or person.get("contact") or m.get("sender_name") or number)
+		link = {"contact": None if (mine or ours) else person.get("contact"),
+				"link_doctype": group["link_doctype"], "link_name": group["link_name"]}
+		_insert(emp, own_number, number, link, m, mid, {
+			"type": "Outgoing" if (mine or ours) else "Incoming",
+			"from": own_number if mine else number, "to": group["jid"], "chat_jid": group["jid"],
+			"wa_group": (group.get("name") or "")[:140], "wa_sender": (sender or "")[:140],
+			"wa_project": group.get("project"), "wa_visible_to": f",{emp.name},"})
+		stored += 1
+	frappe.db.commit()
+	return {"stored": stored, "skipped": skipped}
+
+
+def _insert(emp, own_number, peer, link, m, mid, extra=None):
 	from_me = cint(m.get("from_me"))
 	ts = _local(m.get("timestamp"))
 	text = m.get("text") or ""
@@ -201,21 +369,29 @@ def _insert(emp, own_number, peer, link, m, mid):
 		"link_name": link["link_name"],
 		"comment": None,
 		"label": "Team WhatsApp",
+		**(extra or {}),
 	})
 	doc.flags.ignore_permissions = True
 	doc.flags.ignore_mandatory = True
 	doc.insert()
-	data = m.get("data_b64")
-	if kind and data:
-		content = base64.b64decode(data)
-		if len(content) <= MAX_MEDIA:
-			name = _filename(m.get("filename"), kind, mid)
-			f = frappe.get_doc({"doctype": "File", "file_name": name, "is_private": 1, "content": content,
-								"attached_to_doctype": "WhatsApp Message", "attached_to_name": doc.name,
-								"attached_to_field": "attach"})
-			f.flags.ignore_permissions = True
-			f.insert()
-			doc.db_set("attach", f.file_url, update_modified=False)
+	_attach(doc.name, m, mid)
+
+
+def _attach(docname, m, mid):
+	"""Save the message's media (up to 2 MB) as a private File on the row. True when saved."""
+	kind = MEDIA_TYPES.get((m.get("media_type") or "").lower())
+	if not kind or not m.get("data_b64"):
+		return False
+	content = base64.b64decode(m["data_b64"])
+	if len(content) > MAX_MEDIA:
+		return False
+	f = frappe.get_doc({"doctype": "File", "file_name": _filename(m.get("filename"), kind, mid), "is_private": 1,
+						"content": content, "attached_to_doctype": "WhatsApp Message", "attached_to_name": docname,
+						"attached_to_field": "attach"})
+	f.flags.ignore_permissions = True
+	f.insert()
+	frappe.db.set_value("WhatsApp Message", docname, "attach", f.file_url, update_modified=False)
+	return True
 
 
 def _local(value):
@@ -264,41 +440,42 @@ def preview(name):
 
 
 def timeline(doctype, docname):
-	"""additional_timeline_content: one card per team member per day, only rows the viewer may see."""
+	"""additional_timeline_content: one card per chat (member or group) per day, only rows the viewer may see."""
 	emps = chain_employees()
 	if emps is not None and not emps:
 		return []
-	filters = {"source": SOURCE}
-	if doctype == "Contact":
-		filters["contact"] = docname
-	else:
-		filters.update({"link_to": doctype, "link_name": docname})
-	if emps is not None:
-		filters["wa_employee"] = ["in", sorted(emps)]
-	rows = frappe.get_all("WhatsApp Message", filters=filters, order_by="message_datetime asc", limit=500,
-						  fields=["name", "type", "message", "message_datetime", "content_type", "attach",
-								  "wa_employee", "wa_employee_name", "date", "contact"])
+	where = {"Contact": "contact = %(n)s", "Project": "wa_project = %(n)s"}.get(
+		doctype, "link_to = %(dt)s and link_name = %(n)s")
+	rows = frappe.db.sql(
+		f"""select name, type, message, message_datetime, content_type, attach, wa_employee, wa_employee_name, date,
+			contact, chat_jid, wa_group, wa_sender
+		from `tabWhatsApp Message`
+		where source = 'Team WhatsApp' and {where} and {_member_condition(emps) if emps is not None else "1=1"}
+		order by message_datetime desc limit 500""", {"n": docname, "dt": doctype}, as_dict=True)
 	groups = {}
-	for r in rows:
-		groups.setdefault((r.wa_employee, r.date), []).append(r)
+	for r in reversed(rows):
+		groups.setdefault((r.chat_jid if r.wa_group else r.wa_employee, r.date), []).append(r)
 	out = []
 	for (_, day), msgs in groups.items():
-		who = escape_html(msgs[0].wa_employee_name or msgs[0].wa_employee)
+		first = msgs[0]
+		who = escape_html(first.wa_group or first.wa_employee_name or first.wa_employee)
 		lines = []
 		for r in msgs:
 			mine = r.type == "Outgoing"
+			sender = r.wa_sender if r.wa_group else (r.wa_employee_name if mine else r.contact)
 			body = (r.message or "") + media_html(r.attach, r.content_type, (r.attach or "").rsplit("/", 1)[-1])
 			lines.append(
 				f'<div style="display:flex;justify-content:{"flex-end" if mine else "flex-start"};margin:4px 0">'
 				f'<div style="max-width:80%;padding:6px 10px;border-radius:10px;'
 				f'background:{"var(--blue-highlight-color, #e8f3fb)" if mine else "var(--control-bg)"}">'
 				f'<div style="font-size:11px;color:var(--text-muted)">'
-				f'{who if mine else escape_html(r.contact or "Contact")} &middot; {r.message_datetime.strftime("%H:%M")}</div>'
+				f'{escape_html(sender or "Contact")} &middot; {r.message_datetime.strftime("%H:%M")}</div>'
 				f'<div>{body}</div></div></div>')
-		head = (f'<div style="font-weight:600;margin-bottom:4px">WhatsApp &middot; {who} &middot; '
-				f'{frappe.utils.formatdate(day)} &middot; {len(msgs)} message{"s" if len(msgs) != 1 else ""} '
-				f'<a href="/app/whatsapp-message?source=Team%20WhatsApp&wa_employee={escape_html(msgs[0].wa_employee)}'
-				f'&date={day}" style="font-weight:400;font-size:12px">open</a></div>')
+		key, val = ("wa_group", first.wa_group) if first.wa_group else ("wa_employee", first.wa_employee)
+		head = (f'<div style="font-weight:600;margin-bottom:4px">WhatsApp{" group" if first.wa_group else ""} &middot; {who} '
+				f'&middot; {frappe.utils.formatdate(day)} &middot; {len(msgs)} message{"s" if len(msgs) != 1 else ""} '
+				f'<a href="/app/whatsapp-message?source=Team%20WhatsApp&{key}={quote(val)}&date={day}" '
+				'style="font-weight:400;font-size:12px">open</a></div>')
 		out.append({"icon": "message-1", "is_card": True, "creation": msgs[-1].message_datetime,
 					"content": f'<div class="team-wa">{head}{"".join(lines)}</div>'})
 	return out

@@ -142,6 +142,7 @@ additional_timeline_content = {
 	"Supplier": ["whatsapp_erpnext.team_whatsapp.timeline"],
 	"Prospect": ["whatsapp_erpnext.team_whatsapp.timeline"],
 	"Contact": ["whatsapp_erpnext.team_whatsapp.timeline"],
+	"Project": ["whatsapp_erpnext.team_whatsapp.timeline"],
 }
 
 # DocType Class
