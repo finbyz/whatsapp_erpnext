@@ -77,6 +77,37 @@ def last10(number):
 	return d[-10:] if len(d) >= 10 else ""
 
 
+def _norm_company(name):
+	words = re.sub(r"[^a-z0-9]", " ", (name or "").lower())
+	return " ".join(re.sub(r"\b(pvt|private|ltd|limited|fze|llp)\b", " ", words).split())
+
+
+def _own_companies():
+	"""Our own companies, which are also saved as Customer / Supplier."""
+	return {_norm_company(c) for c in frappe.get_all("Company", pluck="name")} - {""}
+
+
+def _staff():
+	"""last 10 digits -> name, for our own people: active employees' personal and company mobiles, and contacts
+	linked to our own company."""
+	out = {}
+	own = _own_companies()
+	for contact, phone, dt, dn in frappe.db.sql(
+		"""select dl.parent, cp.phone, dl.link_doctype, dl.link_name from `tabContact Phone` cp
+		join `tabDynamic Link` dl on dl.parent = cp.parent and dl.parenttype = 'Contact'
+		where cp.parenttype = 'Contact' and dl.link_doctype in ('Company', 'Customer', 'Supplier')"""):
+		if last10(phone) and _norm_company(dn) in own:
+			out[last10(phone)] = contact
+	fields = ["employee_name", "cell_number"]
+	if frappe.get_meta("Employee").has_field("custom_company_mobile"):
+		fields.append("custom_company_mobile")
+	for e in frappe.get_all("Employee", filters={"status": "Active"}, fields=fields, limit=0):
+		for f in fields[1:]:
+			if last10(e.get(f)):
+				out[last10(e.get(f))] = e.employee_name
+	return out
+
+
 def _number_index():
 	"""last 10 digits -> {contact, link_doctype, link_name} for business contacts; employees' numbers excluded."""
 	idx = frappe.cache.get_value(CACHE_KEY)
@@ -89,13 +120,13 @@ def _number_index():
 		join `tabDynamic Link` dl on dl.parent = c.name and dl.parenttype = 'Contact'
 		where dl.link_doctype in %(dts)s""",
 		{"dts": LINK_ORDER}, as_dict=True)
+	own = _own_companies()
 	rows.sort(key=lambda r: (LINK_ORDER.index(r.link_doctype), -get_datetime(r.modified).timestamp()))
-	staff = {last10(n) for (n,) in frappe.db.sql(
-		"select cell_number from tabEmployee where status = 'Active' and ifnull(cell_number, '') != ''")}
+	staff = _staff()
 	idx = {}
 	for r in rows:
 		k = last10(r.phone)
-		if k and k not in staff and k not in idx:
+		if k and k not in staff and k not in idx and _norm_company(r.link_name) not in own:
 			idx[k] = {"contact": r.contact, "link_doctype": r.link_doctype, "link_name": r.link_name}
 	frappe.cache.set_value(CACHE_KEY, idx, expires_in_sec=600)
 	return idx
@@ -103,18 +134,16 @@ def _number_index():
 
 def _party_index():
 	"""last 10 digits -> every Customer and Supplier that number's contacts belong to (own staff excluded)."""
-	staff = {last10(n) for (n,) in frappe.db.sql(
-		"select cell_number from tabEmployee where status = 'Active' and ifnull(cell_number, '') != ''")}
+	staff = _staff()
 	# our own companies are also saved as Customer / Supplier; they must not claim a group
-	norm = lambda n: " ".join(re.sub(r"\b(pvt|private|ltd|limited|fze|llp)\b", " ", re.sub(r"[^a-z0-9]", " ", (n or "").lower())).split())
-	own = {norm(c) for c in frappe.get_all("Company", pluck="name")} - {""}
+	own = _own_companies()
 	out = {}
 	for phone, dt, dn in frappe.db.sql(
 		"""select distinct cp.phone, dl.link_doctype, dl.link_name from `tabContact Phone` cp
 		join `tabDynamic Link` dl on dl.parent = cp.parent and dl.parenttype = 'Contact'
 		where cp.parenttype = 'Contact' and dl.link_doctype in ('Customer', 'Supplier')"""):
 		k = last10(phone)
-		if k and k not in staff and norm(dn) not in own:
+		if k and k not in staff and _norm_company(dn) not in own:
 			out.setdefault(k, {}).setdefault(dt, set()).add(dn)
 	return out
 
@@ -301,8 +330,7 @@ def _ingest_group(emp, own_number, group, messages):
 		group["link_doctype"], group.get("link_name")):
 		frappe.throw("Group without a customer or supplier")
 	idx = _number_index()
-	staff = {last10(n): e for n, e in frappe.db.sql(
-		"select cell_number, employee_name from tabEmployee where status = 'Active' and ifnull(cell_number, '') != ''")}
+	staff = _staff()
 	stored = skipped = 0
 	for m in messages[:200]:
 		mid = (m.get("message_id") or "")[:140]
