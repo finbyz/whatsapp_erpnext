@@ -245,7 +245,7 @@ def has_permission(doc, ptype=None, user=None, debug=False):
 	if user == "Administrator":
 		return True
 	if doc.get("source") != SOURCE:
-		return None if _sees_official(user) else False
+		return _sees_official(user)  # a bool: since v16 Frappe reads None as a refusal
 	if ptype not in (None, "read", "select", "print", "email", "export", "report"):
 		return False  # team rows are a read-only record
 	emps = chain_employees(user)
