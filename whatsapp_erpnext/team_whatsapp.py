@@ -260,6 +260,13 @@ def _require_sync_role():
 
 
 @frappe.whitelist(methods=["POST"])
+def member_number(member_email):
+	"""Company Mobile (last 10 digits) of this member's active Employee: the only phone they may link. "" if not filled."""
+	_require_sync_role()
+	return last10(frappe.db.get_value("Employee", {"user_id": member_email, "status": "Active"}, "custom_company_mobile"))
+
+
+@frappe.whitelist(methods=["POST"])
 def match_numbers(numbers):
 	"""Which of these chat numbers belong to business contacts. Returns the matched ones as given."""
 	_require_sync_role()
