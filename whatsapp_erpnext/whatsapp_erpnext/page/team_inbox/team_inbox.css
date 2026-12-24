@@ -42,6 +42,8 @@
 .twi-root .twi-t-lead { background: #FFF1D6; color: #7A4B00; }
 .twi-root .twi-t-other { background: #E3E7EE; color: #3B4556; }
 .twi-root .twi-w-ok { background: #E4EEFF; color: #1A4FB0; }
+.twi-root .twi-w-old { background: #E3E7EE; color: #3B4556; }
+.twi-root .twi-oldchip { border-style: dashed; }
 .twi-root .twi-w-amber { background: #FFF1D6; color: #7A4B00; }
 .twi-root .twi-w-red { background: #FDE3E3; color: #9B1C1C; }
 .twi-root .twi-type { flex: none; font-size: 11px; font-weight: 600; border-radius: 4px; padding: 0 6px; }

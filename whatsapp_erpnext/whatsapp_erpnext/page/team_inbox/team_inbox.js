@@ -68,9 +68,12 @@
 		options.map((o) => btn(cls + (o[0] === current ? " twi-on" : ""), act, o[0], esc(o[1]), `aria-pressed="${o[0] === current}"`)).join("");
 	const dot = (color) => `<span aria-hidden="true" class="twi-dot" style="background:${color}"></span>`;
 	const typeClass = (type) => (type === "Customer" ? "twi-t-cust" : type === "Lead" ? "twi-t-lead" : "twi-t-other");
-	const pillClass = (c) => (!c.needs ? "twi-w-ok" : c.wait >= 240 ? "twi-w-red" : "twi-w-amber");
-	const pillText = (c) => (!c.needs ? "Replied" : "Waiting " + fw(c.wait));
-	const shortPill = (c) => (!c.needs ? "Replied" : fw(c.wait));
+	// A wait older than OLD_DAYS is usually a finished chat where the customer spoke last: not counted as waiting
+	// unless "Older waits" is switched on (Mukesh, 24 Dec 2026).
+	const OLD_DAYS = 7;
+	const pillClass = (c) => (c.old ? "twi-w-old" : !c.needs ? "twi-w-ok" : c.wait >= 240 ? "twi-w-red" : "twi-w-amber");
+	const pillText = (c) => (c.old ? "No reply, " + fw(c.rawWait) : !c.needs ? "Replied" : "Waiting " + fw(c.wait));
+	const shortPill = (c) => (c.old ? "Old " + fw(c.rawWait) : !c.needs ? "Replied" : fw(c.wait));
 	const chatName = (c) => (c.kind === "group" ? c.group || c.party_name : c.party_name || c.contact_name) || c.contact_name || c.id;
 	const chatType = (c) => (c.kind === "group" ? "Group" : c.party_type || "Other");
 	const byWaiting = (a, b) => b.wait - a.wait || b.lastTs - a.lastTs;
@@ -310,6 +313,7 @@
 			if (name === "view") Object.assign(s, { view: val, pane: "list", info: false });
 			else if (name === "member") s.member = val;
 			else if (name === "chip") s.chip = val;
+			else if (name === "old") s.old = !s.old;
 			else if (name === "ptype") s.ptype = val;
 			else if (name === "group") s.groupBy = val;
 			else if (name === "sort") s.sort = val;
@@ -356,7 +360,14 @@
 			}
 			const d = this.data;
 			const now = this.now();
-			d.chats.forEach((c) => { c.wait = c.needs ? Math.max(0, Math.floor((now - c.waitTs) / 60000)) : 0; });
+			d.chats.forEach((c) => {
+				if (c.needsRaw === undefined) c.needsRaw = !!c.needs;
+				c.rawWait = c.needsRaw ? Math.max(0, Math.floor((now - c.waitTs) / 60000)) : 0;
+				c.isOld = c.needsRaw && c.rawWait >= OLD_DAYS * 1440;
+				c.old = c.isOld && !this.s.old;
+				c.needs = c.needsRaw && !c.old;
+				c.wait = c.needs ? c.rawWait : 0;
+			});
 			this.renderStats();
 			if (!d.chats.length) {
 				setHtml(this.el.message, "No team WhatsApp chats in this period.");
@@ -401,7 +412,7 @@
 			const base = d.chats.filter(inIds);
 			const chips = CHIPS.map((x) => [x[0], x[1] + " " + base.filter(CHIP_TEST[x[0]]).length]);
 			setHtml(this.el.filters, `
-				<div class="twi-line">${toggles("twi-chip", "chip", chips, s.chip)}</div>
+				<div class="twi-line">${toggles("twi-chip", "chip", chips, s.chip)}${btn("twi-chip twi-oldchip" + (s.old ? " twi-on" : ""), "old", "", "Older waits " + base.filter((c) => c.isOld).length, `aria-pressed="${!!s.old}" title="Chats where the customer spoke last more than ${OLD_DAYS} days ago. Click to count them as waiting."`)}</div>
 				<div class="twi-line">${toggles("twi-ptype", "ptype", PTYPES, s.ptype)}</div>
 				<div class="twi-line twi-opts">
 					<span>Group by ${toggles("twi-opt", "group", GROUPS, s.groupBy)}</span>
