@@ -14,7 +14,7 @@ add_to_apps_screen = [
 		"name": "whatsapp_erpnext",
 		"logo": "/assets/whatsapp_erpnext/images/whatsapp_erpnext-logo.svg",
 		"title": "WhatsApp",
-		"route": "/app/whatsapp-chat",
+		"route": "/app/team-inbox",
 	}
 ]
 
@@ -23,6 +23,10 @@ add_to_apps_screen = [
 
 # include js, css files in header of desk.html
 # app_include_css = "/assets/whatsapp_erpnext/css/whatsapp_erpnext.css"
+# Team WhatsApp reply suggestions run on FinByz AI when it is installed (prompts and AI Functions, see team_reply_ai.py)
+finbyzai_prompts = ["whatsapp_erpnext.team_reply_ai.prompts"]
+finbyzai_functions = ["whatsapp_erpnext.team_reply_ai.functions"]
+
 app_include_js = "/assets/whatsapp_erpnext/js/timeline_lazy.js?v=16.4.1"
 
 # include js, css files in header of web template

@@ -147,6 +147,22 @@
 .twi-root .twi-file { display: flex; gap: 6px; align-items: center; background: #fff; border: 1px solid #C5CEDB; border-radius: 8px; padding: 6px 10px; margin: 3px 0; font-size: 13px; font-weight: 600; }
 .twi-root .twi-file svg { flex: none; }
 .twi-root .twi-reply { flex: none; background: #fff; border-top: 1px solid #DDE3EC; padding: 8px 16px 10px; display: flex; flex-direction: column; gap: 6px; }
+.twi-root .twi-sugg { display: none; flex-direction: column; gap: 6px; align-items: flex-start; }
+.twi-root .twi-sugg.twi-sugg-on { display: flex; }
+.twi-root .twi-sg-head { display: flex; align-items: center; gap: 10px; width: 100%; font-size: 12px; color: #5B6577; }
+.twi-root .twi-sg-head span { flex: 1; min-width: 0; }
+.twi-root .twi-sg-note { font-size: 12px; color: #5B6577; }
+.twi-root .twi-sg-more { border: 1px solid #C5CEDB; background: #fff; color: #12284C; font-size: 12px; font-weight: 600; border-radius: 999px; padding: 3px 12px; cursor: pointer; white-space: nowrap; }
+.twi-root .twi-sg-more:hover { background: #F2F5FA; }
+.twi-root .twi-sg-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; width: 100%; max-height: 190px; overflow-y: auto; }
+.twi-root .twi-sg { display: flex; align-items: stretch; border: 1px solid #CFE0FB; background: #F3F8FF; border-radius: 10px; overflow: hidden; }
+.twi-root .twi-sg-text { flex: 1; min-width: 0; text-align: left; border: 0; background: transparent; color: #12284C; font: inherit; font-size: 13px; line-height: 1.35; padding: 7px 10px; cursor: pointer; white-space: normal; overflow-wrap: anywhere; }
+.twi-root .twi-sg-text:hover { background: #E6F0FF; }
+.twi-root .twi-sg-send { flex: none; border: 0; border-left: 1px solid #CFE0FB; background: #FFF4DC; color: #12284C; font-size: 12px; font-weight: 700; padding: 0 12px; cursor: pointer; }
+.twi-root .twi-sg-send:hover { background: #F5A524; }
+.twi-root .twi-reply.twi-sending .twi-sg-send, .twi-root .twi-reply.twi-sending .twi-sg-text { pointer-events: none; opacity: .55; }
+.twi-root .twi-sg-text:focus-visible, .twi-root .twi-sg-send:focus-visible, .twi-root .twi-sg-more:focus-visible { outline: 2px solid #1F6FEB; outline-offset: -2px; }
+@container twi (max-width: 900px) { .twi-root .twi-sg-list { grid-template-columns: 1fr; max-height: 170px; } }
 .twi-root .twi-reply-note { font-size: 13px; color: #5B6577; padding: 2px 0; }
 .twi-root .twi-reply-from { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; font-size: 12px; color: #3B4556; }
 .twi-root .twi-reply-from select { font: inherit; font-weight: 600; border: 1px solid #C5CEDB; border-radius: 6px; padding: 2px 6px; background: #fff; color: #12284C; margin-left: 4px; }

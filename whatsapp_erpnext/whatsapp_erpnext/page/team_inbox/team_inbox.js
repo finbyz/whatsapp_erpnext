@@ -3,6 +3,7 @@
 (function () {
 	const PAGE = "team-inbox";
 	const API = "whatsapp_erpnext.team_inbox.";
+	const AI = "whatsapp_erpnext.team_reply_ai.suggest_replies";
 	const REFRESH_MS = 60000;
 	const COLORS = ["#12284C", "#1F6FEB", "#4B5563", "#B45309", "#7C3AED", "#0E7490", "#BE185D", "#8A5A2B",
 		"#9333EA", "#0369A1", "#A16207", "#C2410C", "#334155", "#6D28D9", "#155E75", "#9D174D"];
@@ -11,7 +12,7 @@
 	const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 	const VIEWS = [["inbox", "Inbox"], ["board", "Team board"], ["map", "Customer map"]];
 	const CHIPS = [["all", "All"], ["needs", "Needs reply"], ["over4", "Waiting 4h+"], ["groups", "Groups"]];
-	const PTYPES = [["all", "All parties"], ["Customer", "Customers"], ["Lead", "Leads"], ["Supplier", "Suppliers"]];
+	const PTYPES = [["all", "All parties"], ["Customer", "Customers"], ["Lead", "Leads"], ["Supplier", "Suppliers"], ["Job Applicant", "Applicants"]];
 	const GROUPS = [["none", "None"], ["party", "Customer"], ["member", "Team member"]];
 	const SORTS = [["waiting", "Longest waiting"], ["recent", "Newest"]];
 	const CHIP_TEST = {
@@ -198,14 +199,25 @@
 				});
 				this.msgsRO.observe(msgs);
 			}
+			$(window).on("resize.twi", () => this.fit());
 			// Frappe does not always fire on_page_hide, the wrapper's own hide event does fire.
 			$(this.wrapper).on("hide.twi", (e) => { if (e.target === this.wrapper) this.stop(); });
 		}
 
 		// ---------- data ----------
 
+		// The page fills the window below Frappe's own header, whatever its height is.
+		fit() {
+			const root = this.$root[0];
+			if (!root || !root.offsetParent) return;
+			const top = Math.max(0, Math.round(root.getBoundingClientRect().top + window.scrollY));
+			if (top !== this.top) { this.top = top; root.style.setProperty("--twi-top", top + "px"); }
+		}
+
 		start() {
 			this.stop();
+			this.fit();
+			setTimeout(() => this.fit(), 300);
 			this.parties.clear();
 			this.load();
 			this.timer = setInterval(() => {
@@ -328,6 +340,21 @@
 			if (name === "retry") return this.load();
 			if (name === "older") return this.loadOlder();
 			if (name === "send") return this.sendReply();
+			if (name === "suggest") return this.startSuggest(false);
+			if (name === "moresugg") return this.startSuggest(true);
+			if (name === "usesugg" || name === "sendsugg") {
+				const r = this.reply;
+				const text = r && r.sg && r.sg.items ? r.sg.items[cint(val)] : "";
+				if (!text) return;
+				if (name === "sendsugg") return this.sendReply(text);
+				const ta = this.el.reply.querySelector(".twi-compose");
+				if (!ta) return;
+				ta.value = text;
+				this.drafts.set(r.key, text);
+				this.syncReply();
+				ta.focus();
+				return;
+			}
 			if (!this.data) {
 				if (name === "view") { s.view = val; this.render(); }
 				return;
@@ -651,9 +678,18 @@
 
 		renderReply(cur) {
 			const key = this.s.merged ? "" : cur.id;
-			if (this.reply && this.reply.key === key) return;
+			if (this.reply && this.reply.key === key) {
+				// same chat, but a new message came in or went out: the old suggestions no longer fit
+				const r0 = this.reply;
+				if (key && r0.stamp !== cur.last_at) {
+					r0.stamp = cur.last_at;
+					r0.auto = !!cur.needsRaw;
+					if (r0.options && r0.options.length) this.initSuggest();
+				}
+				return;
+			}
 			this.drafts = this.drafts || new Map();
-			const r = this.reply = { key: key, options: null, as: "", sending: false, error: "" };
+			const r = this.reply = { key: key, options: null, as: "", sending: false, error: "", stamp: cur.last_at, auto: !!cur.needsRaw, sg: null };
 			if (!key) {
 				setHtml(this.el.reply, `<div class="twi-reply-note">Pick “This chat” to reply. A reply always goes from one number, on one chat.</div>`);
 				return;
@@ -680,6 +716,7 @@
 				? `<label>Send from <select class="twi-from" aria-label="Send from">${r.options.map((o) => `<option value="${esc(o.emp)}">${esc(o.me ? "My number" : o.name)} ··${esc(o.num)}${o.owner && !o.me ? " (this chat)" : ""}</option>`).join("")}</select></label>`
 				: "";
 			setHtml(this.el.reply, `
+				<div class="twi-sugg" data-r2s></div>
 				<div class="twi-reply-from"><span class="twi-grow" data-r2="fromline"></span>${from}</div>
 				<div class="twi-reply-row">
 					<textarea class="twi-compose" rows="1" maxlength="4000" aria-label="Write a reply" placeholder="Write a reply"></textarea>
@@ -688,6 +725,60 @@
 				<div class="twi-reply-err" role="alert"></div>`);
 			this.el.reply.querySelector(".twi-compose").value = this.drafts.get(r.key) || "";
 			this.syncReply();
+			this.initSuggest();
+		}
+
+		// ---------- suggested replies (FinByz AI) ----------
+		// Written only for a chat that waits for our reply; any other chat gets them on request, to save credits.
+
+		initSuggest() {
+			const r = this.reply;
+			if (!r || !r.key || r.aiOff) return;
+			r.sg = { state: "idle", items: [], error: "" };
+			if (r.auto) this.startSuggest(false);
+			else this.drawSuggest();
+		}
+
+		startSuggest(fresh) {
+			const r = this.reply;
+			if (!r || !r.key || !r.options || !r.options.length || (r.sg && r.sg.state === "loading")) return;
+			const sg = r.sg = { state: "loading", items: [], error: "" };
+			this.drawSuggest();
+			frappe.call({ method: AI, type: "POST", args: { chat_id: r.key, as_employee: r.as, refresh: fresh ? 1 : 0 } }).then((res) => {
+				if (this.reply !== r || r.sg !== sg) return;
+				const m = (res && res.message) || {};
+				if (m.available === false) { r.aiOff = true; r.sg = null; return this.drawSuggest(); }
+				sg.items = m.replies || [];
+				sg.error = m.error || "";
+				sg.state = "ready";
+				this.drawSuggest();
+			}, () => {
+				if (this.reply !== r || r.sg !== sg) return;
+				sg.state = "ready";
+				sg.error = "Could not get suggestions just now.";
+				this.drawSuggest();
+			});
+		}
+
+		drawSuggest() {
+			const r = this.reply;
+			const box = this.el.reply.querySelector("[data-r2s]");
+			if (!r || !box) return;
+			const sg = r.sg;
+			let html = "";
+			if (!sg) html = "";
+			else if (sg.state === "idle") html = `<button type="button" class="twi-sg-more" data-act="suggest" data-val="">Suggest replies</button>`;
+			else if (sg.state === "loading") html = `<span class="twi-sg-note">Writing reply options...</span>`;
+			else if (!sg.items.length) html = `<span class="twi-sg-note">${esc(sg.error || "No suggestion for this chat.")}</span><button type="button" class="twi-sg-more" data-act="moresugg" data-val="">Try again</button>`;
+			else {
+				html = `<div class="twi-sg-head"><span>Suggested replies · click to edit, or send as it is</span><button type="button" class="twi-sg-more" data-act="moresugg" data-val="">Other options</button></div>
+					<div class="twi-sg-list">${sg.items.map((t, i) => `<div class="twi-sg">
+						<button type="button" class="twi-sg-text" data-act="usesugg" data-val="${i}" title="Put this in the reply box to edit">${esc(t)}</button>
+						<button type="button" class="twi-sg-send" data-act="sendsugg" data-val="${i}" title="Send this reply now">Send</button>
+					</div>`).join("")}</div>`;
+			}
+			box.innerHTML = html;
+			box.classList.toggle("twi-sugg-on", !!html);
 		}
 
 		syncReply() {
@@ -710,17 +801,23 @@
 			box.querySelector(".twi-reply-err").textContent = r.error || "";
 		}
 
-		sendReply() {
+		sendReply(ready) {
 			const r = this.reply;
 			const ta = this.el.reply.querySelector(".twi-compose");
-			if (!r || !ta || r.sending || !ta.value.trim()) return;
+			const text = typeof ready === "string" ? ready : ta ? ta.value : "";
+			if (!r || !ta || r.sending || !text.trim()) return;
 			r.sending = true;
 			r.error = "";
 			this.syncReply();
-			frappe.call({ method: API + "send_reply", type: "POST", args: { chat_id: r.key, text: ta.value, as_employee: r.as } }).then(() => {
-				this.drafts.delete(r.key);
+			this.el.reply.classList.add("twi-sending");
+			const done = () => this.el.reply.classList.remove("twi-sending");
+			frappe.call({ method: API + "send_reply", type: "POST", args: { chat_id: r.key, text: text, as_employee: r.as } }).then(() => {
+				done();
+				if (typeof ready !== "string") this.drafts.delete(r.key);
+				r.sg = null;
+				this.drawSuggest();
 				r.sending = false;
-				if (this.reply === r) { ta.value = ""; this.syncReply(); ta.focus(); }
+				if (this.reply === r) { if (typeof ready !== "string") ta.value = ""; this.syncReply(); ta.focus(); }
 				const t = this.thread;
 				const p = r.key.split("|");
 				if (p[0] === "d" && r.as !== p[1]) {
@@ -729,6 +826,7 @@
 				} else if (t.key === "c:" + r.key) { t.needBottom = true; t.loading = true; this.fetchLatest(t); }
 				this.load();
 			}, (xhr) => {
+				done();
 				r.sending = false;
 				let msg = "";
 				try { msg = JSON.parse(JSON.parse(xhr.responseJSON._server_messages)[0]).message; } catch (e) { /* keep default */ }
