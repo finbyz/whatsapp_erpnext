@@ -146,7 +146,17 @@
 .twi-root .twi-img img { display: block; max-width: min(260px, 100%); border-radius: 8px; }
 .twi-root .twi-file { display: flex; gap: 6px; align-items: center; background: #fff; border: 1px solid #C5CEDB; border-radius: 8px; padding: 6px 10px; margin: 3px 0; font-size: 13px; font-weight: 600; }
 .twi-root .twi-file svg { flex: none; }
-.twi-root .twi-readonly { flex: none; background: #fff; border-top: 1px solid #DDE3EC; padding: 10px 16px; font-size: 13px; color: #5B6577; }
+.twi-root .twi-reply { flex: none; background: #fff; border-top: 1px solid #DDE3EC; padding: 8px 16px 10px; display: flex; flex-direction: column; gap: 6px; }
+.twi-root .twi-reply-note { font-size: 13px; color: #5B6577; padding: 2px 0; }
+.twi-root .twi-reply-from { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; font-size: 12px; color: #3B4556; }
+.twi-root .twi-reply-from select { font: inherit; font-weight: 600; border: 1px solid #C5CEDB; border-radius: 6px; padding: 2px 6px; background: #fff; color: #12284C; margin-left: 4px; }
+.twi-root .twi-reply-row { display: flex; gap: 8px; align-items: flex-end; }
+.twi-root .twi-compose { flex: 1; min-width: 0; box-sizing: border-box; border: 1px solid #C5CEDB; border-radius: 10px; padding: 8px 12px; font: inherit; line-height: 1.4; min-height: 40px; max-height: 140px; resize: none; color: inherit; background: #fff; box-shadow: none; }
+.twi-root .twi-compose:focus-visible { outline: 2px solid #1F6FEB; outline-offset: 1px; }
+.twi-root .twi-send { flex: none; min-height: 40px; padding: 4px 16px; border: 0; border-radius: 10px; background: #F5A524; color: #12284C; font-weight: 700; white-space: nowrap; cursor: pointer; }
+.twi-root .twi-send:disabled { background: #E3E7EE; color: #5B6577; cursor: default; }
+.twi-root .twi-reply-err { font-size: 12px; color: #9B1C1C; }
+.twi-root .twi-reply-err:empty { display: none; }
 
 /* right panel */
 .twi-root .twi-info { flex: 1 1 230px; max-width: 300px; min-width: 220px; min-height: 0; overflow-y: auto; background: #fff; border-left: 1px solid #DDE3EC; padding: 14px; display: flex; flex-direction: column; gap: 16px; }

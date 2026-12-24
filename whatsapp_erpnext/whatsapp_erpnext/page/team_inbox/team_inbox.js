@@ -125,7 +125,7 @@
 						<div class="twi-thead" data-r="thead"></div>
 						<div class="twi-lane" data-r="lane"></div>
 						<div class="twi-msgs" data-r="msgs"></div>
-						<div class="twi-readonly">Read only for now. Replies come in the next step.</div>
+						<div class="twi-reply" data-r="reply"></div>
 					</div>
 					<div class="twi-info" data-r="info"></div>
 				</div>
@@ -164,6 +164,16 @@
 				this.parties.clear();
 				this.thread = { key: null, messages: [], hasMore: false };
 				this.load();
+			});
+			this.$root.on("input.twi", ".twi-compose", (e) => {
+				if (this.reply) this.drafts.set(this.reply.key, e.target.value);
+				this.syncReply();
+			});
+			this.$root.on("keydown.twi", ".twi-compose", (e) => {
+				if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); this.sendReply(); }
+			});
+			this.$root.on("change.twi", ".twi-from", (e) => {
+				if (this.reply) { this.reply.as = e.target.value; this.syncReply(); }
 			});
 			this.$root.on("keydown.twi", (e) => {
 				if (e.key === "Escape" && this.s.info) {
@@ -306,6 +316,7 @@
 			const reset = { member: "all", chip: "all", ptype: "all", q: "" };
 			if (name === "retry") return this.load();
 			if (name === "older") return this.loadOlder();
+			if (name === "send") return this.sendReply();
 			if (!this.data) {
 				if (name === "view") { s.view = val; this.render(); }
 				return;
@@ -462,6 +473,7 @@
 			this.renderHead(cur);
 			this.renderInfo(cur);
 			this.ensureThread(cur);
+			this.renderReply(cur);
 			this.scrollIfNeeded();
 		}
 
@@ -623,6 +635,92 @@
 				.catch(() => { entry.failed = true; done(); });
 		}
 
+		// ---------- reply box ----------
+		// Built once per chat, never on the 60 second refresh, so typing is not interrupted.
+
+		renderReply(cur) {
+			const key = this.s.merged ? "" : cur.id;
+			if (this.reply && this.reply.key === key) return;
+			this.drafts = this.drafts || new Map();
+			const r = this.reply = { key: key, options: null, as: "", sending: false, error: "" };
+			if (!key) {
+				setHtml(this.el.reply, `<div class="twi-reply-note">Pick “This chat” to reply. A reply always goes from one number, on one chat.</div>`);
+				return;
+			}
+			setHtml(this.el.reply, `<div class="twi-reply-note">Checking who can reply here...</div>`);
+			call("send_options", { chat_id: key }).then((res) => {
+				if (this.reply !== r) return;
+				r.options = res || [];
+				r.as = r.options.length ? r.options[0].emp : "";
+				this.drawReply();
+			}).catch(() => {
+				if (this.reply !== r) return;
+				setHtml(this.el.reply, `<div class="twi-reply-note">Could not check who can reply here. Reload to try again.</div>`);
+			});
+		}
+
+		drawReply() {
+			const r = this.reply;
+			if (!r.options.length) {
+				setHtml(this.el.reply, `<div class="twi-reply-note">You can read this chat, but a reply from this number is only for its owner.</div>`);
+				return;
+			}
+			const from = r.options.length > 1
+				? `<label>Goes from <select class="twi-from" aria-label="Send from">${r.options.map((o) => `<option value="${esc(o.emp)}">${esc(o.me ? "your number" : o.name)} ··${esc(o.num)}</option>`).join("")}</select></label>`
+				: "";
+			setHtml(this.el.reply, `
+				<div class="twi-reply-from"><span class="twi-grow" data-r2="fromline"></span>${from}</div>
+				<div class="twi-reply-row">
+					<textarea class="twi-compose" rows="1" maxlength="4000" aria-label="Write a reply" placeholder="Write a reply"></textarea>
+					<button type="button" class="twi-send" data-act="send" data-val=""></button>
+				</div>
+				<div class="twi-reply-err" role="alert"></div>`);
+			this.el.reply.querySelector(".twi-compose").value = this.drafts.get(r.key) || "";
+			this.syncReply();
+		}
+
+		syncReply() {
+			const r = this.reply, box = this.el.reply;
+			const ta = box.querySelector(".twi-compose");
+			if (!r || !ta) return;
+			const o = r.options.find((x) => x.emp === r.as) || r.options[0];
+			const first = String(o.name || "").split(" ")[0];
+			box.querySelector("[data-r2]").textContent = o.me
+				? "Goes from your number ··" + o.num + "."
+				: "Goes from " + first + "’s number ··" + o.num + ". The customer sees " + first + "; ERP records that you sent it.";
+			const b = box.querySelector(".twi-send");
+			b.textContent = r.sending ? "Sending..." : o.me ? "Send" : "Send as " + first;
+			b.disabled = r.sending || !ta.value.trim();
+			ta.disabled = r.sending;
+			ta.style.height = "auto";
+			ta.style.height = Math.min(ta.scrollHeight + 2, 140) + "px";
+			box.querySelector(".twi-reply-err").textContent = r.error || "";
+		}
+
+		sendReply() {
+			const r = this.reply;
+			const ta = this.el.reply.querySelector(".twi-compose");
+			if (!r || !ta || r.sending || !ta.value.trim()) return;
+			r.sending = true;
+			r.error = "";
+			this.syncReply();
+			frappe.call({ method: API + "send_reply", type: "POST", args: { chat_id: r.key, text: ta.value, as_employee: r.as } }).then(() => {
+				this.drafts.delete(r.key);
+				r.sending = false;
+				if (this.reply === r) { ta.value = ""; this.syncReply(); ta.focus(); }
+				const t = this.thread;
+				if (t.key === "c:" + r.key) { t.needBottom = true; t.loading = true; this.fetchLatest(t); }
+				this.load();
+			}, (xhr) => {
+				r.sending = false;
+				let msg = "";
+				try { msg = JSON.parse(JSON.parse(xhr.responseJSON._server_messages)[0]).message; } catch (e) { /* keep default */ }
+				r.error = frappe.utils.html2text ? frappe.utils.html2text(msg || "") : "";
+				r.error = (r.error || "").trim() || "The message was not sent. Please try again.";
+				if (this.reply === r) this.syncReply();
+			});
+		}
+
 		// ---------- thread ----------
 
 		threadArgs(cur) {
@@ -759,6 +857,7 @@
 			} else if (group) {
 				who = m.sender || (out && member ? member.name : "");
 			}
+			if (out && m.by) who = (who ? who + " \u00b7 " : "") + "sent by " + m.by;
 			const kind = m.kind || "text";
 			const body = m.html || "";
 			let file = "";

@@ -7,10 +7,13 @@
 from html import unescape
 
 import frappe
-from frappe.utils import add_days, cint, get_datetime, now_datetime, strip_html
+from frappe.utils import add_days, cint, escape_html, get_datetime, getdate, now_datetime, strip_html
 from frappe.utils.html_utils import sanitize_html
 
-from whatsapp_erpnext.team_whatsapp import SOURCE, _member_condition, chain_employees, last10
+from whatsapp_erpnext.team_whatsapp import LINKED_ONLY, SOURCE, SYNC_ROLE, _member_condition, chain_employees, last10
+
+SENT_HERE = "Team Inbox"  # label of a message sent from this page; its owner is the user who sent it
+MAX_CHARS = 4000
 
 T = "`tabWhatsApp Message`"
 PARTY_TITLE = {"Customer": "customer_name", "Lead": "company_name", "Supplier": "supplier_name",
@@ -186,7 +189,7 @@ def get_thread(chat_id=None, party_type=None, party=None, before=None, limit=60)
 		args["before"] = get_datetime(before)
 	rows = frappe.db.sql(
 		f"""select name, type, message, message_datetime, content_type, attach, wa_employee, wa_employee_name, chat_jid,
-			wa_group, wa_sender, contact, `from`, `to`
+			wa_group, wa_sender, contact, `from`, `to`, label, owner
 		from {T} where {" and ".join(where)}
 		order by message_datetime desc, creation desc limit %(limit)s""", args, as_dict=True)
 	has_more = len(rows) == args["limit"]
@@ -194,15 +197,118 @@ def get_thread(chat_id=None, party_type=None, party=None, before=None, limit=60)
 	contacts = {r.contact for r in rows if r.contact}
 	contact_names = {d.name: d.full_name or d.name for d in frappe.get_all(
 		"Contact", filters={"name": ["in", list(contacts)]}, fields=["name", "full_name"], limit=0)} if contacts else {}
+	sent_by = {r.owner for r in rows if r.label == SENT_HERE}
+	users = {d.name: d for d in frappe.get_all("Employee", filters={"user_id": ["in", list(sent_by)]},
+		fields=["user_id as name", "name as emp", "employee_name"], limit=0)} if sent_by else {}
 	out = []
 	for r in rows:
 		incoming = r.type == "Incoming"
+		who = users.get(r.owner) if r.label == SENT_HERE else None
 		sender = r.wa_sender if r.wa_group else (contact_names.get(r.contact) or r.get("from") if incoming else r.wa_employee_name)
 		out.append({"name": r.name, "chat_id": _chat_id(r), "dir": "in" if incoming else "out", "html": sanitize_html(r.message or ""),
 					"at": r.message_datetime, "kind": r.content_type or "text", "attach": r.attach or "",
 					"file_name": (r.attach or "").rsplit("/", 1)[-1], "sender": sender or "", "emp": r.wa_employee,
-					"group": r.wa_group or ""})
+					"group": r.wa_group or "",
+					"by": who.employee_name if who and who.emp != r.wa_employee else ""})
 	return {"messages": out, "has_more": has_more}
+
+
+# ---------------------------------------------------------------- reply from the page
+
+def _senders(chat_id, emps):
+	"""Whose number a reply on this chat may go from, for this user: [{emp, name, num}], the default first.
+	A reply goes from the number the chat is on. The user must be that member or above them in Reports-To.
+	Nobody else sends from a LINKED_ONLY number (also the person's personal one). Hidden chats cannot be replied to."""
+	me = frappe.db.get_value("Employee", {"user_id": frappe.session.user, "status": "Active"}, "name")
+	parts = (chat_id or "").split("|")
+	args = {"s": SOURCE}
+	if parts[0] == "d" and len(parts) == 3 and "@" in parts[2]:
+		args.update({"emp": parts[1], "jid": parts[2]})
+		row = frappe.db.sql(f"""select name, wa_employee from {T} where source = %(s)s and {_cond(emps)}
+			and wa_employee = %(emp)s and chat_jid = %(jid)s and ifnull(wa_group, '') = ''
+			order by message_datetime desc limit 1""", args, as_dict=True)
+		cands = [parts[1]] if row else []
+	elif parts[0] == "g" and len(parts) == 2:
+		args["jid"] = parts[1]
+		row = frappe.db.sql(f"""select name, wa_visible_to from {T} where source = %(s)s and {_cond(emps)}
+			and chat_jid = %(jid)s and ifnull(wa_group, '') != '' order by message_datetime desc limit 20""", args, as_dict=True)
+		seen = []
+		for r in row:
+			for e in (r.wa_visible_to or "").split(","):
+				if e and e not in seen:
+					seen.append(e)
+		cands = [e for e in seen if emps is None or e in emps]
+		cands.sort(key=lambda e: e != me)
+	else:
+		return [], None
+	cands = [e for e in cands if e == me or e not in LINKED_ONLY]
+	if not cands:
+		return [], (row[0].name if row else None)
+	info = {d.name: d for d in frappe.get_all("Employee", filters={"name": ["in", cands], "status": "Active"},
+		fields=["name", "employee_name", "user_id", "custom_company_mobile"], limit=0)}
+	out = [{"emp": e, "name": info[e].employee_name, "num": last10(info[e].custom_company_mobile)[-4:], "user": info[e].user_id,
+			"me": e == me} for e in cands if e in info and info[e].user_id and last10(info[e].custom_company_mobile)]
+	return out, row[0].name
+
+
+@frappe.whitelist()
+def send_options(chat_id):
+	"""Whose number a reply on this chat would go from, for the reply box."""
+	senders, _ = _senders(chat_id, _scope())
+	return [{k: v for k, v in s.items() if k != "user"} for s in senders]
+
+
+def _gateway(payload):
+	import requests
+
+	user = frappe.db.get_value("Has Role", {"role": SYNC_ROLE, "parenttype": "User"}, "parent")
+	key = frappe.db.get_value("User", user, "api_key") if user else None
+	if not key:
+		frappe.throw("Sending is not set up on this site.")
+	secret = frappe.utils.password.get_decrypted_password("User", user, "api_secret")
+	url = (frappe.conf.get("team_whatsapp_gateway") or "http://127.0.0.1:3032").rstrip("/") + "/internal/send"
+	try:
+		r = requests.post(url, json=payload, headers={"Authorization": f"token {key}:{secret}"}, timeout=45)
+		data = r.json()
+	except Exception:
+		frappe.throw("Could not reach WhatsApp. The message was not sent. Please try again.")
+	if not data.get("ok"):
+		frappe.throw(data.get("error") or "The message was not sent.")
+	return data
+
+
+@frappe.whitelist(methods=["POST"])
+def send_reply(chat_id, text, as_employee=None, reply_to=None):
+	"""Send a text reply on one chat from the member's own company number, and store it. The stored row is owned by
+	the user who sent it, so it is always on record who wrote a reply that went from a colleague's number."""
+	text = (text or "").strip()
+	if not text or len(text) > MAX_CHARS:
+		frappe.throw(f"Write a message of up to {MAX_CHARS} characters.")
+	senders, last = _senders(chat_id, _scope())
+	sender = next((s for s in senders if s["emp"] == as_employee), None) if as_employee else (senders[0] if senders else None)
+	if not sender:
+		frappe.throw("You cannot reply on this chat.", frappe.PermissionError)
+	old = frappe.get_doc("WhatsApp Message", last)
+	quote = frappe.db.get_value("WhatsApp Message", {"name": reply_to, "chat_jid": old.chat_jid, "source": SOURCE},
+		"message_id") if reply_to else None
+	res = _gateway({"member_email": sender["user"], "chat_jid": old.chat_jid, "text": text, "reply_to": quote})
+	now = now_datetime()
+	own = res.get("own_number") or ""
+	doc = frappe.get_doc({
+		"doctype": "WhatsApp Message", "source": SOURCE, "label": SENT_HERE, "type": "Outgoing", "message_type": "Manual",
+		"status": "Sent", "content_type": "text", "message_id": (res.get("message_id") or "")[:140],
+		"wa_employee": sender["emp"], "wa_employee_name": sender["name"], "chat_jid": old.chat_jid,
+		"from": own, "to": old.chat_jid if old.wa_group else (old.get("to") if old.type == "Outgoing" else old.get("from")),
+		"message": escape_html(text).replace("\n", "<br>"), "message_datetime": now, "date": getdate(now),
+		"contact": None if old.wa_group else old.contact, "link_to": old.link_to, "link_name": old.link_name,
+		"wa_group": old.wa_group, "wa_sender": sender["name"] if old.wa_group else None, "wa_project": old.wa_project,
+		"wa_visible_to": ((old.wa_visible_to or ",") + ("" if f",{sender['emp']}," in (old.wa_visible_to or "") else sender["emp"] + ",")) if old.wa_group else None,
+	})
+	doc.flags.ignore_permissions = True
+	doc.flags.ignore_mandatory = True
+	doc.insert()
+	frappe.db.commit()
+	return {"name": doc.name, "from": sender["name"], "num": sender["num"]}
 
 
 @frappe.whitelist()
