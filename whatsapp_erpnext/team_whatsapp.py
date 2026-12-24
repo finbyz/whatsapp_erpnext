@@ -246,8 +246,12 @@ def has_permission(doc, ptype=None, user=None, debug=False):
 		return True
 	if doc.get("source") != SOURCE:
 		return _sees_official(user)  # a bool: since v16 Frappe reads None as a refusal
-	if ptype not in (None, "read", "select", "print", "email", "export", "report"):
-		return False  # team rows are a read-only record
+	if ptype == "delete":
+		# a stored message is a company record: only a System Manager who may see it can delete it (Mukesh, 24 Dec 2026)
+		if "System Manager" not in frappe.get_roles(user):
+			return False
+	elif ptype not in (None, "read", "select", "print", "email", "export", "report"):
+		return False  # nobody edits it
 	emps = chain_employees(user)
 	members = {doc.get("wa_employee"), *(doc.get("wa_visible_to") or "").split(",")} - {None, ""}
 	return bool(emps and members & emps)
@@ -298,13 +302,28 @@ def match_groups(groups):
 	return out
 
 
+def _deleted_in_erp():
+	"""(message_id, chat_jid, wa_employee) of messages a System Manager deleted, so the sync does not bring them back."""
+	out = set()
+	for (data,) in frappe.db.sql("select data from `tabDeleted Document` where deleted_doctype = 'WhatsApp Message'"):
+		d = json.loads(data or "{}")
+		if d.get("source") == SOURCE:
+			out.add((d.get("message_id"), d.get("chat_jid") or "", d.get("wa_employee")))
+	return out
+
+
 @frappe.whitelist(methods=["POST"])
-def known_messages(chat_jid, message_ids):
-	"""Group messages already stored with nothing missing, so the next member's phone need not download the media."""
+def known_messages(chat_jid, message_ids, member_email=None):
+	"""Messages already stored, so the phone need not send them again. Group (no member_email): those with nothing
+	missing, so the next member's phone need not download the media. 1:1: this member's own rows."""
 	_require_sync_role()
 	ids = json.loads(message_ids) if isinstance(message_ids, str) else message_ids
 	if not ids:
 		return []
+	if member_email:
+		emp = frappe.db.get_value("Employee", {"user_id": member_email, "status": "Active"}, "name")
+		return frappe.get_all("WhatsApp Message", filters={"message_id": ["in", ids[:500]], "wa_employee": emp,
+							  "source": SOURCE}, pluck="message_id") if emp else []
 	return [r[0] for r in frappe.db.sql(
 		"""select message_id from `tabWhatsApp Message` where message_id in %(ids)s and chat_jid = %(jid)s
 		and source = 'Team WhatsApp' and (content_type = 'text' or ifnull(attach, '') != '')""",
@@ -325,11 +344,16 @@ def ingest(member_email, own_number, messages, group=None):
 		return _ingest_group(emp, own_number, group, messages or [])
 	idx = _number_index()
 	stored = skipped = 0
+	deleted = None
 	for m in (messages or [])[:200]:
 		peer = m.get("peer") or ""
 		link = idx.get(last10(peer))
 		mid = (m.get("message_id") or "")[:140]
 		if not link or not mid or frappe.db.exists("WhatsApp Message", {"message_id": mid, "wa_employee": emp.name}):
+			skipped += 1
+			continue
+		deleted = _deleted_in_erp() if deleted is None else deleted
+		if (mid, m.get("chat_jid") or "", emp.name) in deleted:
 			skipped += 1
 			continue
 		_insert(emp, own_number, peer, link, m, mid)
@@ -345,6 +369,7 @@ def _ingest_group(emp, own_number, group, messages):
 	idx = _number_index()
 	staff = _staff()
 	stored = skipped = 0
+	deleted = None
 	for m in messages[:200]:
 		mid = (m.get("message_id") or "")[:140]
 		if not mid:
@@ -366,6 +391,10 @@ def _ingest_group(emp, own_number, group, messages):
 				# the first phone could not fetch this file, this one could: drop the "not available" note
 				frappe.db.set_value("WhatsApp Message", old.name, "message", re.sub(
 					r"(<br>)?\[\w+ no longer available on WhatsApp[^\]]*\]", "", old.message or ""), update_modified=False)
+			skipped += 1
+			continue
+		deleted = {d[:2] for d in _deleted_in_erp()} if deleted is None else deleted
+		if (mid, group["jid"]) in deleted:
 			skipped += 1
 			continue
 		number = m.get("peer") or ""
