@@ -4,6 +4,7 @@
 # A chat is one of our numbers plus one contact ("d|<employee>|<jid>"), or one customer group ("g|<jid>").
 # Privacy is the Team WhatsApp rule (team_whatsapp.chain_employees); nothing here writes.
 
+import re
 from html import unescape
 
 import frappe
@@ -90,6 +91,25 @@ def _members(emps, linked):
 	return out
 
 
+CLOSING = set("""ok okay okk okey okie k kk oky thanks thank you thankyou thanku thx tnx tks ty u noted done sure great good
+fine perfect nice super cool alright welcome sir sirji ji mam madam maam bhai bro dear team so much very a lot got it
+received recieved yes yep ya yeah haan ha han hmm theek thik hai che saru barabar dhanyavad dhanyawad shukriya aabhar
+all well for the your update help support quick same to and""".split())
+
+
+def _closing(message, kind=None):
+	"""A short closing from the customer (ok, thank you, a thumbs-up): it does not start a wait for our reply.
+	Plain word match (Mukesh, 24 Dec 2026), so unusual wordings still count as waiting."""
+	if kind and kind not in ("text", "reaction"):
+		return False
+	words = re.findall(r"[a-z]+", unescape(strip_html(message or "")).lower())
+	if re.search(r"[0-9?]", message or "") or len(words) > 6:
+		return False
+	if not words:
+		return bool((message or "").strip()) and not re.search(r"[^\W\d_]", strip_html(message or ""))  # emoji only
+	return all(w in CLOSING for w in words) and any(w not in ("sir", "ji", "mam", "madam", "maam", "bhai", "bro", "dear", "team", "the", "your", "for", "to", "and", "a", "u", "you") for w in words)
+
+
 @frappe.whitelist()
 def get_inbox(days=30):
 	"""Chats of the last `days` days that the user may see, with the members tree."""
@@ -120,9 +140,12 @@ def get_inbox(days=30):
 			c["owners"] = [r.wa_employee]
 		incoming = r.type == "Incoming"
 		if incoming:
-			if not c["needs"]:
-				c.update({"needs": True, "wait_since": r.message_datetime, "new_count": 0})
-			c["new_count"] += 1
+			if not c["needs"] and _closing(r.message, r.content_type):
+				pass  # "ok", "thank you" after our reply: nothing to answer
+			else:
+				if not c["needs"]:
+					c.update({"needs": True, "wait_since": r.message_datetime, "new_count": 0})
+				c["new_count"] += 1
 		else:
 			c.update({"needs": False, "wait_since": None, "new_count": 0})
 		c["msg_count"] += 1

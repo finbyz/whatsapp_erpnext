@@ -752,6 +752,7 @@
 			if (t.key !== key) {
 				t = this.thread = { key: key, stamp: stamp, args: this.threadArgs(cur), messages: [], hasMore: false, loading: true, needBottom: true };
 				this.scroll.msgs = 0;
+				this.atEnd = true;
 				this.renderMessages();
 				this.fetchLatest(t);
 			} else if (!t.loading && (t.stamp !== stamp || (t.failed && t.failedAt !== this.data.at))) {
@@ -836,13 +837,12 @@
 			});
 			if (!setHtml(box, html)) return;
 			// Images change the height after they load.
-			if (t.needBottom) {
-				box.querySelectorAll("img").forEach((img) => {
-					img.addEventListener("load", () => {
-						if (this.thread === t && box.scrollHeight - box.scrollTop - box.clientHeight < img.height + 80) box.scrollTop = box.scrollHeight;
-					}, { once: true });
-				});
-			}
+			box.querySelectorAll("img").forEach((img) => {
+				if (img.complete) return;
+				img.addEventListener("load", () => {
+					if (this.thread === t && this.atEnd && box.clientHeight) box.scrollTop = box.scrollHeight;
+				}, { once: true });
+			});
 			this.scrollIfNeeded();
 		}
 
