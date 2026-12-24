@@ -1,0 +1,228 @@
+/* Team WhatsApp. Every class is prefixed twi- and scoped under .twi-root (or the .twi-page wrapper). */
+
+/* let the page use the full desk width */
+.twi-page .container { max-width: 100%; }
+.twi-page .page-body { padding-left: 0; padding-right: 0; }
+.twi-page .layout-main-section-wrapper { margin-bottom: 0; }
+.twi-page .layout-main-section { margin: 0; padding: 0; }
+
+.twi-root {
+	--twi-top: 130px;
+	position: relative;
+	container: twi / inline-size;
+	height: calc(100vh - var(--twi-top));
+	min-height: 578px;
+	display: flex;
+	flex-direction: column;
+	overflow: hidden;
+	background: #EEF1F6;
+	color: #1B2434;
+	font-family: inherit;
+	font-size: 14px;
+	line-height: 1.35;
+	text-align: left;
+}
+.twi-root *, .twi-root *::before, .twi-root *::after { box-sizing: border-box; }
+.twi-root :where(button) { font: inherit; color: inherit; cursor: pointer; border: 0; background: none; padding: 0; margin: 0; text-align: left; }
+.twi-root :where(h1, h2) { margin: 0; padding: 0; color: inherit; line-height: 1.25; }
+.twi-root button:focus-visible, .twi-root input:focus-visible, .twi-root select:focus-visible, .twi-root a:focus-visible { outline: 2px solid #1F6FEB; outline-offset: 1px; }
+.twi-root a { color: #1A4FB0; }
+.twi-root a:hover { color: #12284C; }
+.twi-root .twi-hide { display: none !important; }
+.twi-root .twi-one { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.twi-root .twi-grow { flex: 1; min-width: 0; }
+.twi-root span.twi-grow .twi-one { display: block; }
+.twi-root .twi-muted { font-size: 13px; color: #5B6577; }
+.twi-root .twi-empty, .twi-root .twi-message { padding: 32px 16px; text-align: center; color: #5B6577; }
+.twi-root .twi-dot { flex: none; display: inline-block; width: 9px; height: 9px; border-radius: 50%; }
+.twi-root .twi-btn { min-height: 36px; padding: 3px 12px; border-radius: 8px; border: 1px solid #C5CEDB; background: #fff; font-size: 13px; font-weight: 600; text-align: center; }
+
+/* tints */
+.twi-root .twi-t-cust { background: #E4EEFF; color: #1A4FB0; }
+.twi-root .twi-t-lead { background: #FFF1D6; color: #7A4B00; }
+.twi-root .twi-t-other { background: #E3E7EE; color: #3B4556; }
+.twi-root .twi-w-ok { background: #E4EEFF; color: #1A4FB0; }
+.twi-root .twi-w-amber { background: #FFF1D6; color: #7A4B00; }
+.twi-root .twi-w-red { background: #FDE3E3; color: #9B1C1C; }
+.twi-root .twi-type { flex: none; font-size: 11px; font-weight: 600; border-radius: 4px; padding: 0 6px; }
+.twi-root .twi-pill { flex: none; font-size: 12px; font-weight: 600; border-radius: 999px; padding: 1px 8px; white-space: nowrap; }
+
+/* top bar */
+.twi-root .twi-top { flex: none; background: #12284C; color: #fff; padding: 8px 20px; min-height: 58px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; }
+.twi-root .twi-title { font-family: Georgia, serif; font-size: 20px; font-weight: 400; color: #fff; }
+.twi-root .twi-title span { font-style: italic; color: #8FC0FF; }
+.twi-root .twi-views { display: flex; gap: 4px; background: #0B1B36; border-radius: 8px; padding: 4px; }
+.twi-root .twi-view { padding: 7px 14px; border-radius: 6px; font-weight: 600; color: #E6EDF8; }
+.twi-root .twi-view.twi-on { background: #F5A524; color: #12284C; }
+.twi-root .twi-sp { flex: 1 1 20px; }
+.twi-root .twi-stats { display: flex; flex-wrap: wrap; gap: 6px 22px; align-items: baseline; }
+.twi-root .twi-stats b { font-size: 18px; font-weight: 700; color: #fff; }
+.twi-root .twi-stats b.twi-s-amber { color: #F5A524; }
+.twi-root .twi-stats b.twi-s-red { color: #FFB4B4; }
+.twi-root .twi-stats span { font-size: 12px; color: #C9D6EA; }
+.twi-root .twi-period { font: inherit; font-size: 12px; background: #0B1B36; color: #E6EDF8; border: 1px solid #5B7199; border-radius: 999px; padding: 4px 10px; min-height: 30px; }
+
+/* inbox layout */
+.twi-root .twi-inbox { flex: 1; min-height: 0; display: flex; }
+
+/* rail */
+.twi-root .twi-rail { flex: 0 1 220px; min-width: 190px; min-height: 0; overflow-y: auto; background: #fff; border-right: 1px solid #DDE3EC; padding: 12px 8px; }
+.twi-root .twi-rl { font-size: 11px; font-weight: 700; letter-spacing: .08em; color: #5B6577; padding: 4px 8px 6px; }
+.twi-root .twi-rl-saved { padding-top: 16px; }
+.twi-root .twi-member { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 42px; padding: 4px 8px; border-radius: 8px; }
+.twi-root .twi-member.twi-on { background: #E4EEFF; }
+.twi-root .twi-av { flex: none; width: 26px; height: 26px; border-radius: 50%; color: #fff; font-size: 11px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+.twi-root .twi-av-lg { width: 30px; height: 30px; font-size: 12px; }
+.twi-root .twi-rt { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.twi-root .twi-mname { font-weight: 600; }
+.twi-root .twi-on .twi-mname { font-weight: 700; }
+.twi-root .twi-rs { font-size: 11px; color: #5B6577; }
+.twi-root .twi-badge { flex: none; background: #F5A524; color: #12284C; font-size: 12px; font-weight: 700; border-radius: 999px; padding: 1px 8px; }
+.twi-root .twi-sv { display: flex; justify-content: space-between; gap: 8px; width: 100%; min-height: 36px; align-items: center; padding: 4px 8px; border-radius: 8px; }
+.twi-root .twi-svn { font-size: 12px; color: #5B6577; }
+
+/* chat list */
+.twi-root .twi-list { flex: 1 1 300px; max-width: 380px; min-width: 280px; min-height: 0; display: flex; flex-direction: column; background: #F7F9FC; border-right: 1px solid #DDE3EC; }
+.twi-root .twi-filters { padding: 12px 12px 8px; display: flex; flex-direction: column; gap: 8px; border-bottom: 1px solid #DDE3EC; background: #fff; }
+.twi-root .twi-filterset { display: flex; flex-direction: column; gap: 8px; }
+.twi-root .twi-search { display: flex; align-items: center; gap: 8px; border: 1px solid #C5CEDB; border-radius: 8px; padding: 0 10px; height: 38px; margin: 0; }
+.twi-root .twi-search:focus-within { border-color: #1F6FEB; }
+.twi-root .twi-q { flex: 1; min-width: 0; border: 0; background: none; height: 34px; font: inherit; color: inherit; padding: 0; box-shadow: none; }
+.twi-root .twi-line { display: flex; flex-wrap: wrap; gap: 6px; }
+.twi-root .twi-chip { min-height: 30px; padding: 3px 11px; border-radius: 999px; font-size: 13px; font-weight: 600; border: 1px solid #C5CEDB; background: #fff; }
+.twi-root .twi-chip.twi-on { background: #12284C; border-color: #12284C; color: #fff; }
+.twi-root .twi-ptype { min-height: 28px; padding: 2px 9px; border-radius: 6px; font-size: 12px; font-weight: 600; background: #EEF1F6; color: #3B4556; }
+.twi-root .twi-ptype.twi-on { background: #DCE6F7; color: #12284C; }
+.twi-root .twi-opts { gap: 4px 14px; align-items: center; font-size: 12px; color: #5B6577; }
+.twi-root .twi-opts > span { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.twi-root .twi-opt { min-height: 26px; padding: 2px 8px; border-radius: 6px; font-weight: 600; color: #3B4556; }
+.twi-root .twi-opt.twi-on { background: #DCE6F7; color: #12284C; }
+.twi-root .twi-rows { flex: 1; min-height: 0; overflow-y: auto; }
+.twi-root .twi-grouphead { display: flex; justify-content: space-between; gap: 8px; padding: 10px 14px 4px; font-size: 12px; font-weight: 700; color: #12284C; background: #E7ECF4; }
+.twi-root .twi-grouphead span + span { font-weight: 400; color: #3B4556; flex: none; }
+.twi-root .twi-row { display: flex; gap: 10px; width: 100%; padding: 10px 12px; border-bottom: 1px solid #E3E8F0; background: #fff; }
+.twi-root .twi-row.twi-on { background: #E4EEFF; }
+.twi-root .twi-rowav { flex: none; width: 38px; height: 38px; border-radius: 50%; font-weight: 700; font-size: 13px; display: flex; align-items: center; justify-content: center; }
+.twi-root .twi-rowav.twi-square { border-radius: 10px; }
+.twi-root .twi-rowbody { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.twi-root .twi-l1 { display: flex; gap: 8px; align-items: baseline; }
+.twi-root .twi-name { flex: 1; font-weight: 700; }
+.twi-root .twi-time { flex: none; font-size: 12px; color: #5B6577; }
+.twi-root .twi-l2 { display: flex; gap: 6px; align-items: center; font-size: 12px; color: #5B6577; }
+.twi-root .twi-preview { display: block; font-size: 13px; color: #3B4556; }
+.twi-root .twi-preview.twi-strong { font-weight: 600; }
+.twi-root .twi-l4 { display: flex; gap: 6px; align-items: center; margin-top: 2px; }
+.twi-root .twi-owner { flex: 1; font-size: 12px; color: #3B4556; }
+.twi-root .twi-new { flex: none; background: #1F6FEB; color: #fff; font-size: 12px; font-weight: 700; border-radius: 999px; min-width: 20px; text-align: center; padding: 1px 5px; }
+
+/* thread */
+.twi-root .twi-thread { flex: 999 1 340px; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: #EEF1F6; }
+.twi-root .twi-thead { background: #fff; border-bottom: 1px solid #DDE3EC; padding: 10px 16px; display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
+.twi-root .twi-headname { flex: 1 1 180px; min-width: 0; }
+.twi-root .twi-headline { display: flex; gap: 8px; align-items: center; }
+.twi-root .twi-headline h2 { font-size: 17px; font-weight: 700; }
+.twi-root .twi-sub { font-size: 12px; color: #5B6577; margin-top: 2px; }
+.twi-root .twi-seg { display: flex; gap: 4px; background: #E7ECF4; border-radius: 8px; padding: 3px; }
+.twi-root .twi-seg-btn { min-height: 30px; padding: 3px 10px; border-radius: 6px; font-size: 13px; font-weight: 600; color: #12284C; }
+.twi-root .twi-seg-btn.twi-on { background: #fff; }
+.twi-root .twi-lane { background: #F7F9FC; border-bottom: 1px solid #DDE3EC; padding: 6px 16px; display: flex; gap: 8px; align-items: center; font-size: 12px; color: #3B4556; }
+.twi-root .twi-msgs { flex: 1; min-height: 0; overflow-y: auto; overflow-anchor: none; padding: 14px 18px; display: flex; flex-direction: column; gap: 8px; }
+.twi-root .twi-msgs > * { flex: none; }
+.twi-root .twi-older { align-self: center; }
+.twi-root .twi-day { align-self: center; font-size: 12px; color: #3B4556; background: #DDE3EC; border-radius: 999px; padding: 2px 12px; margin: 4px 0; }
+.twi-root .twi-msg { display: flex; justify-content: flex-start; }
+.twi-root .twi-msg.twi-out { justify-content: flex-end; }
+.twi-root .twi-bubble { max-width: 70%; min-width: 0; background: #fff; border: 1px solid #DDE3EC; border-radius: 12px; padding: 7px 12px 5px; overflow-wrap: anywhere; }
+.twi-root .twi-out .twi-bubble { background: #E4EEFF; border-color: #C9DBF8; }
+.twi-root .twi-sender { font-size: 12px; font-weight: 700; }
+.twi-root .twi-text { line-height: 1.4; }
+.twi-root .twi-text.twi-plain { white-space: pre-wrap; }
+.twi-root .twi-text p { margin: 0; }
+.twi-root .twi-text img { max-width: 100%; }
+.twi-root .twi-at { font-size: 11px; color: #5B6577; text-align: right; }
+.twi-root .twi-img { display: block; margin: 3px 0; }
+.twi-root .twi-img img { display: block; max-width: min(260px, 100%); border-radius: 8px; }
+.twi-root .twi-file { display: flex; gap: 6px; align-items: center; background: #fff; border: 1px solid #C5CEDB; border-radius: 8px; padding: 6px 10px; margin: 3px 0; font-size: 13px; font-weight: 600; }
+.twi-root .twi-file svg { flex: none; }
+.twi-root .twi-readonly { flex: none; background: #fff; border-top: 1px solid #DDE3EC; padding: 10px 16px; font-size: 13px; color: #5B6577; }
+
+/* right panel */
+.twi-root .twi-info { flex: 1 1 230px; max-width: 300px; min-width: 220px; min-height: 0; overflow-y: auto; background: #fff; border-left: 1px solid #DDE3EC; padding: 14px; display: flex; flex-direction: column; gap: 16px; }
+.twi-root .twi-info > * { flex: none; }
+.twi-root .twi-ptitle { font-family: Georgia, serif; font-size: 18px; }
+.twi-root .twi-erp { margin-top: 8px; font-size: 13px; font-weight: 600; }
+.twi-root .twi-kvs { display: flex; flex-direction: column; gap: 6px; }
+.twi-root .twi-kv { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; }
+.twi-root .twi-kv span { color: #5B6577; }
+.twi-root .twi-kv b { font-weight: 600; text-align: right; }
+.twi-root .twi-cap { font-size: 11px; font-weight: 700; letter-spacing: .08em; color: #5B6577; margin-bottom: 6px; }
+.twi-root .twi-who { display: flex; gap: 8px; align-items: center; width: 100%; min-height: 40px; padding: 4px 8px; border-radius: 8px; }
+.twi-root .twi-who.twi-on { background: #E4EEFF; }
+.twi-root .twi-whoname { display: block; font-weight: 600; }
+.twi-root .twi-whosub { display: block; font-size: 11px; color: #5B6577; }
+.twi-root .twi-back, .twi-root .twi-ibtn, .twi-root .twi-iclose { display: none; }
+
+/* team board and customer map */
+.twi-root .twi-pad { flex: 1; min-height: 0; overflow: auto; padding: 16px 20px; display: flex; flex-direction: column; gap: 12px; }
+.twi-root .twi-pad > * { flex: none; }
+.twi-root .twi-intro { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: baseline; }
+.twi-root .twi-intro h2 { font-family: Georgia, serif; font-weight: 400; font-size: 20px; }
+.twi-root .twi-intro span { color: #5B6577; font-size: 13px; }
+.twi-root .twi-cols { display: flex; gap: 12px; overflow-x: auto; padding-bottom: 12px; align-items: flex-start; }
+.twi-root .twi-col { flex: none; width: min(250px, 80vw); background: #fff; border: 1px solid #DDE3EC; border-radius: 12px; overflow: hidden; }
+.twi-root .twi-colhead { display: flex; gap: 8px; align-items: center; width: 100%; padding: 10px 12px; border-bottom: 1px solid #DDE3EC; }
+.twi-root .twi-colname { display: block; font-weight: 700; }
+.twi-root .twi-colstats { display: flex; gap: 12px; padding: 6px 12px; font-size: 12px; background: #F7F9FC; border-bottom: 1px solid #DDE3EC; color: #3B4556; }
+.twi-root .twi-red { color: #9B1C1C; }
+.twi-root .twi-cards { padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+.twi-root .twi-card { display: flex; flex-direction: column; gap: 3px; width: 100%; padding: 8px 10px; border-radius: 8px; border: 1px solid #E3E8F0; background: #fff; }
+.twi-root .twi-card.twi-needs { background: #FFFCF5; }
+.twi-root .twi-cardtop { display: flex; gap: 6px; align-items: center; }
+.twi-root .twi-cardname { flex: 1; font-weight: 700; font-size: 13px; }
+.twi-root .twi-clamp { font-size: 12px; color: #3B4556; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.twi-root .twi-cardfoot { display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: #5B6577; }
+.twi-root .twi-cardfoot .twi-pill { font-size: 11px; padding: 0 7px; }
+.twi-root .twi-mapwrap { overflow-x: auto; background: #fff; border: 1px solid #DDE3EC; border-radius: 12px; }
+.twi-root .twi-table { width: 100%; margin: 0; table-layout: auto; border-collapse: separate; border-spacing: 0; }
+.twi-root .twi-table th, .twi-root .twi-table td { padding: 6px 4px; border-bottom: 1px solid #E3E8F0; text-align: center; vertical-align: middle; }
+.twi-root .twi-table thead th { padding: 10px 4px; font-size: 12px; border-bottom-color: #DDE3EC; }
+.twi-root .twi-table th.twi-stick { width: 19%; min-width: 200px; max-width: 280px; background: #fff; text-align: left; padding: 8px 14px; font-weight: 400; }
+.twi-root .twi-table th.twi-partyhead { color: #5B6577; font-weight: 700; }
+.twi-root .twi-table tbody tr:last-child > * { border-bottom: 0; }
+.twi-root .twi-mapname { font-weight: 700; max-width: 180px; }
+.twi-root .twi-mapcol { display: inline-flex; gap: 5px; align-items: center; white-space: nowrap; }
+.twi-root .twi-cell { min-height: 30px; min-width: 62px; white-space: nowrap; text-align: center; font-size: 12px; font-weight: 600; border-radius: 8px; padding: 3px 6px; }
+.twi-root .twi-legend { display: flex; flex-wrap: wrap; gap: 8px 18px; font-size: 12px; color: #3B4556; align-items: center; }
+.twi-root .twi-key { font-weight: 600; border-radius: 8px; padding: 2px 8px; }
+
+/* Breakpoints follow the page width (not the window), so an open desk sidebar is allowed for. */
+@container twi (min-width: 701px) {
+	.twi-root .twi-stick { position: sticky; left: 0; z-index: 1; }
+}
+@container twi (max-width: 1180px) {
+	.twi-root .twi-info { display: none; }
+	.twi-root.twi-info-on .twi-info { display: flex; position: absolute; top: 0; right: 0; bottom: 0; z-index: 6; width: 320px; max-width: 100%; box-shadow: -8px 0 24px rgba(18, 40, 76, .25); }
+	.twi-root .twi-ibtn, .twi-root .twi-iclose { display: inline-flex; align-items: center; }
+	.twi-root .twi-iclose { align-self: flex-end; }
+}
+@container twi (max-width: 960px) and (min-width: 701px) {
+	.twi-root .twi-rail { flex: 0 0 78px; min-width: 0; padding: 10px 6px; }
+	.twi-root .twi-rail .twi-rt, .twi-root .twi-rail .twi-rl, .twi-root .twi-rail .twi-sv { display: none; }
+	.twi-root .twi-rail .twi-member { padding-left: 6px !important; gap: 4px; }
+	.twi-root .twi-list { flex: 1 1 280px; max-width: 320px; min-width: 250px; }
+}
+@container twi (max-width: 700px) {
+	.twi-root .twi-inbox { flex-direction: column; }
+	.twi-root .twi-rail { flex: none; min-width: 0; display: flex; gap: 6px; overflow-x: auto; padding: 8px 10px; border-right: 0; border-bottom: 1px solid #DDE3EC; }
+	.twi-root .twi-rail .twi-rl, .twi-root .twi-rail .twi-sv, .twi-root .twi-rail .twi-rs { display: none; }
+	.twi-root .twi-rail .twi-member { width: auto; flex: none; padding: 4px 10px 4px 6px !important; border: 1px solid #DDE3EC; }
+	.twi-root .twi-list { flex: 1 1 auto; max-width: none; min-width: 0; border-right: 0; }
+	.twi-root .twi-thread { flex: 1 1 auto; }
+	.twi-root.twi-pane-list .twi-thread, .twi-root.twi-pane-thread .twi-rail, .twi-root.twi-pane-thread .twi-list { display: none; }
+	.twi-root .twi-back { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; min-width: 40px; border-radius: 8px; border: 1px solid #C5CEDB; }
+	.twi-root.twi-info-on .twi-info { width: 100%; }
+	.twi-root .twi-top { padding: 8px 12px; gap: 6px 12px; }
+	.twi-root .twi-sp, .twi-root .twi-stats > div:nth-child(n+3) { display: none; }
+	.twi-root .twi-pad { padding: 12px; }
+	.twi-root .twi-bubble { max-width: 86%; }
+}
