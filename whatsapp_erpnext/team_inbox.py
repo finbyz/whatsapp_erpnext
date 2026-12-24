@@ -217,8 +217,8 @@ def get_thread(chat_id=None, party_type=None, party=None, before=None, limit=60)
 
 def _senders(chat_id, emps):
 	"""Whose number a reply on this chat may go from, for this user: [{emp, name, num, me, owner}], the default first.
-	1:1 chat: the user's own number first (Mukesh, 24 Dec 2026), then the number the chat is on, then every other
-	member below the user in Reports-To. Group: only members who are in the group, the user first.
+	1:1 chat: the number the chat is on first, so the reply stays in the same thread (Mukesh, 24 Dec 2026), then the
+	user's own number, then every other member below the user in Reports-To. Group: only members who are in the group, the user first.
 	Nobody else sends from a LINKED_ONLY number (also the person's personal one). Hidden chats cannot be replied to."""
 	me = frappe.db.get_value("Employee", {"user_id": frappe.session.user, "status": "Active"}, "name")
 	parts = (chat_id or "").split("|")
@@ -232,7 +232,7 @@ def _senders(chat_id, emps):
 		if row:
 			below = frappe.get_all("Employee", filters={"status": "Active", "custom_company_mobile": ["is", "set"],
 				**({} if emps is None else {"name": ["in", emps]})}, pluck="name", order_by="employee_name", limit=0)
-			cands = [e for e in dict.fromkeys(([me] if me else []) + [parts[1]] + below) if e == parts[1] or e in below]
+			cands = [e for e in dict.fromkeys([parts[1]] + ([me] if me else []) + below) if e == parts[1] or e in below]
 	elif parts[0] == "g" and len(parts) == 2:
 		args["jid"] = parts[1]
 		row = frappe.db.sql(f"""select name, wa_visible_to from {T} where source = %(s)s and {_cond(emps)}

@@ -187,6 +187,17 @@
 					if (this.el[k].clientHeight) this.scroll[k] = this.el[k].scrollTop;
 				}, { passive: true });
 			});
+			// Stay on the latest message when the list changes height (reply box appears, window is resized).
+			const msgs = this.el.msgs;
+			msgs.addEventListener("scroll", () => {
+				if (msgs.clientHeight) this.atEnd = msgs.scrollHeight - msgs.scrollTop - msgs.clientHeight < 40;
+			}, { passive: true });
+			if (window.ResizeObserver) {
+				this.msgsRO = new ResizeObserver(() => {
+					if (this.atEnd && msgs.clientHeight) msgs.scrollTop = msgs.scrollHeight;
+				});
+				this.msgsRO.observe(msgs);
+			}
 			// Frappe does not always fire on_page_hide, the wrapper's own hide event does fire.
 			$(this.wrapper).on("hide.twi", (e) => { if (e.target === this.wrapper) this.stop(); });
 		}
@@ -766,8 +777,9 @@
 				t.loading = false;
 				t.failed = false;
 				if (atBottom) t.needBottom = true;
+				const stick = t.needBottom;
 				this.renderMessages();
-				if (!t.needBottom) box.scrollTop = top;
+				if (!stick) box.scrollTop = top;
 				// The chat may have moved on while this request was running.
 				if (this.data && this.s.view === "inbox") this.render();
 			}).catch(() => {
@@ -841,6 +853,7 @@
 			if (t.needBottom && t.messages.length && box.clientHeight) {
 				box.scrollTop = box.scrollHeight;
 				this.scroll.msgs = box.scrollTop;
+				this.atEnd = true;
 				t.needBottom = false;
 			}
 		}
