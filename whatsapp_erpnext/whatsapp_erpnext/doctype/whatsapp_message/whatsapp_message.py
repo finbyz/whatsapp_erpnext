@@ -86,6 +86,15 @@ class WhatsAppMessage(Document):
 
 		return number
 
+def check_official():
+	"""The WhatsApp Chat page is for the official business number: managers only. Employees have read permission on the
+	doctype for their own Team WhatsApp rows, so that permission alone is not enough here."""
+	from whatsapp_erpnext.team_whatsapp import _sees_official
+
+	if not _sees_official(frappe.session.user):
+		frappe.throw(_("Not permitted"), frappe.PermissionError)
+
+
 @frappe.whitelist()
 def get_chats():
 	"""
@@ -94,7 +103,7 @@ def get_chats():
 	  - Incoming: contact is in `from`
 	  - Outgoing: contact is in `to`
 	"""
-	frappe.has_permission("WhatsApp Message", "read", throw=True)
+	check_official()
 	chats = frappe.db.sql("""
 		SELECT
 			CASE
@@ -113,6 +122,7 @@ def get_chats():
 			c.full_name
 		FROM `tabWhatsApp Message` wm
 		LEFT JOIN `tabContact` c ON wm.contact = c.name
+		WHERE IFNULL(wm.source, '') != 'Team WhatsApp'
 		GROUP BY
 			CASE WHEN wm.type = 'Incoming' THEN wm.`from` ELSE wm.`to` END,
 			wm.link_to,
@@ -144,7 +154,7 @@ def get_chats():
 @frappe.whitelist()
 def get_messages(contact_number, party_type=None, party=None):
 	"""Fetch all messages for a conversation with a given contact number (either direction)."""
-	frappe.has_permission("WhatsApp Message", "read", throw=True)
+	check_official()
 	party_filter = ""
 	args = [contact_number, contact_number]
 	if party_type and party:
@@ -163,7 +173,7 @@ def get_messages(contact_number, party_type=None, party=None):
 			link_name as party,
 			status
 		FROM `tabWhatsApp Message`
-		WHERE (`from` = %s OR `to` = %s)
+		WHERE (`from` = %s OR `to` = %s) AND IFNULL(source, '') != 'Team WhatsApp'
 		{party_filter}
 		ORDER BY creation ASC
 	""", tuple(args), as_dict=1)
@@ -171,7 +181,7 @@ def get_messages(contact_number, party_type=None, party=None):
 	# Mark all incoming unread as read
 	frappe.db.sql("""
 		UPDATE `tabWhatsApp Message` SET status = 'Read'
-		WHERE `from` = %s AND type = 'Incoming' AND status != 'Read'
+		WHERE `from` = %s AND type = 'Incoming' AND status != 'Read' AND IFNULL(source, '') != 'Team WhatsApp'
 	""", (contact_number,))
 
 	contact_name = frappe.db.get_value("Contact", {"mobile_no": contact_number}, "full_name")

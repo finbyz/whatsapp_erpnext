@@ -1,9 +1,12 @@
 # Team WhatsApp -> ERP (22 Dec 2026).
 # Business chats from members' company WhatsApp numbers (wateam.finbyz.tech gateway) are stored as WhatsApp Message
-# rows with source = "Team WhatsApp". Only 1:1 chats whose number belongs to a Contact of a Customer / Lead /
-# Supplier / Prospect ... are sent, plus customer groups (see match_groups); personal, family, community, archived and
-# colleague chats never leave the member's own store. A group message is stored once; wa_visible_to lists the members
-# whose own WhatsApp holds it, and they and the people above them may read it.
+# rows with source = "Team WhatsApp". 1:1 chats whose number belongs to a Contact of a Customer / Lead / Supplier /
+# Prospect ... or to a Job Applicant are linked to it, and so are customer groups (see match_groups). A group message is
+# stored once; wa_visible_to lists the members whose own WhatsApp holds it, and they and the people above them may read it.
+# Hidden rows (Mukesh, 24 Dec 2026): the other 1:1 chats of company phones (wa_scope Unlinked), chats with colleagues and
+# groups with a colleague in them (wa_scope Internal) are stored too, but only a System Manager above the member sees
+# them. An Unlinked chat is linked, and shown, once its number is in a Contact. Groups without a colleague, customer or
+# supplier (family, community) and archived groups are never sent. Members in LINKED_ONLY send linked chats only.
 # Privacy: a Team WhatsApp row is visible only to the member it came from and to people above that member in the
 # Reports-To chain (Administrator sees all). It never becomes a Comment (Comments are visible to every reader of the
 # Customer); it shows on timelines through additional_timeline_content with the same rule.
@@ -26,6 +29,11 @@ MAX_NAMED_GROUP_MEMBERS = 35  # when the group name has FinByz and a customer nu
 MEDIA_TYPES = {"image": "image", "sticker": "image", "video": "video", "audio": "audio", "ptt": "audio",
                "document": "document"}
 CACHE_KEY = "team_whatsapp_number_index"
+APPLICANT_KEY = "team_whatsapp_applicant_index"
+UNLINKED, INTERNAL = "Unlinked", "Internal"
+# Mukesh and Nishita: their company number is also their personal one, so nothing unlinked is taken from their phones,
+# nor their chats from a colleague's phone (Mukesh, 24 Dec 2026)
+LINKED_ONLY = ("EMP/0001", "EMP/0002")
 
 # ignore_user_permissions: many users have a User Permission on their own Employee, which would hide their reportees' and
 # shared group rows. Access is decided by permission_query_conditions / has_permission below, which are stricter.
@@ -43,9 +51,11 @@ CUSTOM_FIELDS = {
 		{"fieldname": "wa_group", "label": "WhatsApp Group", "fieldtype": "Data", "insert_after": "wa_employee_name",
 		 "read_only": 1, "in_standard_filter": 1, "depends_on": "eval:doc.wa_group"},
 		{"fieldname": "wa_sender", "label": "Sender", "fieldtype": "Data", "insert_after": "wa_group",
-		 "read_only": 1, "depends_on": "eval:doc.wa_group"},
+		 "read_only": 1, "depends_on": "eval:doc.wa_sender"},
+		{"fieldname": "wa_scope", "label": "Not Linked", "fieldtype": "Select", "options": "\nUnlinked\nInternal",
+		 "insert_after": "wa_sender", "read_only": 1, "in_standard_filter": 1, "depends_on": "eval:doc.wa_scope"},
 		{"fieldname": "wa_project", "label": "Project", "fieldtype": "Link", "options": "Project",
-		 "insert_after": "wa_sender", "read_only": 1, "ignore_user_permissions": 1, "depends_on": "eval:doc.wa_project"},
+		 "insert_after": "wa_scope", "read_only": 1, "ignore_user_permissions": 1, "depends_on": "eval:doc.wa_project"},
 		{"fieldname": "wa_visible_to", "label": "Visible To", "fieldtype": "Small Text", "insert_after": "chat_jid",
 		 "read_only": 1, "hidden": 1},
 		{"fieldname": "media_preview", "label": "Media", "fieldtype": "HTML", "insert_after": "attach"},
@@ -67,7 +77,7 @@ def setup():
 	update_permission_property("WhatsApp Message", "Employee", 0, "read", 1)
 	for fields in (["message_id"], ["source", "wa_employee", "message_datetime"],
 				   ["link_to", "link_name", "message_datetime"], ["contact"], ["wa_project"], ["wa_group"],
-				   ["message_datetime"]):
+				   ["message_datetime"], ["chat_jid"], ["wa_scope"]):
 		frappe.db.add_index("WhatsApp Message", fields)
 	frappe.clear_cache(doctype="WhatsApp Message")
 
@@ -131,6 +141,75 @@ def _number_index():
 			idx[k] = {"contact": r.contact, "link_doctype": r.link_doctype, "link_name": r.link_name}
 	frappe.cache.set_value(CACHE_KEY, idx, expires_in_sec=600)
 	return idx
+
+
+def _applicant_index():
+	"""last 10 digits -> newest Job Applicant with that number, when it is no contact's and no colleague's number."""
+	idx = frappe.cache.get_value(APPLICANT_KEY)
+	if idx is not None:
+		return idx
+	taken, staff, idx = _number_index(), _staff(), {}
+	for name, phone, mobile in frappe.db.sql(
+		"select name, phone_number, mobile_number from `tabJob Applicant` order by creation desc"):
+		for k in (last10(mobile), last10(phone)):
+			if k and k not in idx and k not in taken and k not in staff:
+				idx[k] = {"contact": None, "link_doctype": "Job Applicant", "link_name": name}
+	frappe.cache.set_value(APPLICANT_KEY, idx, expires_in_sec=600)
+	return idx
+
+
+def _member(email):
+	return frappe.db.get_value("Employee", {"user_id": email, "status": "Active"}, ["name", "employee_name"],
+							   as_dict=True) if email else None
+
+
+def _numbers_of(employees):
+	fields = ["cell_number"] + (["custom_company_mobile"] if frappe.get_meta("Employee").has_field(
+		"custom_company_mobile") else [])
+	rows = frappe.get_all("Employee", filters={"name": ["in", employees]}, fields=fields)
+	return {last10(r.get(f)) for r in rows for f in fields} - {""}
+
+
+def _peer_link(number, emp, idx, applicants, staff, skip):
+	"""Where a 1:1 chat of this member belongs: a link, a hidden scope, or None = do not take it."""
+	k = last10(number)
+	if not k:
+		return None
+	if k in idx:
+		return idx[k]
+	if not emp or emp.name in LINKED_ONLY or k in skip:
+		return None
+	if k in applicants:
+		return applicants[k]
+	return {"contact": None, "link_doctype": None, "link_name": None, "scope": INTERNAL if k in staff else UNLINKED}
+
+
+def _link_context(emp):
+	if not emp or emp.name in LINKED_ONLY:
+		return _number_index(), {}, {}, set()
+	return _number_index(), _applicant_index(), _staff(), _numbers_of([*LINKED_ONLY, emp.name])
+
+
+def relink(force=False):
+	"""Link stored Unlinked chats whose number has since been added to a Contact or a Job Applicant. Runs with the sync,
+	at most every 5 minutes. Internal chats stay hidden for good. Returns the number of messages linked."""
+	if not force and frappe.cache.get_value("team_whatsapp_relinked"):
+		return 0
+	if force:
+		frappe.cache.delete_value(CACHE_KEY)
+		frappe.cache.delete_value(APPLICANT_KEY)
+	frappe.cache.set_value("team_whatsapp_relinked", 1, expires_in_sec=290)
+	idx, applicants, done = _number_index(), _applicant_index(), 0
+	for (jid,) in frappe.db.sql("select distinct chat_jid from `tabWhatsApp Message` where wa_scope = 'Unlinked'"):
+		k = last10((jid or "").split("@")[0])
+		link = idx.get(k) or applicants.get(k)
+		if not link:
+			continue
+		where = {"chat_jid": jid, "wa_scope": UNLINKED, "source": SOURCE}
+		done += frappe.db.count("WhatsApp Message", where)
+		frappe.db.set_value("WhatsApp Message", where, {"link_to": link["link_doctype"], "link_name": link["link_name"],
+							"contact": link["contact"], "wa_scope": ""}, update_modified=False)
+	return done
 
 
 def _party_index():
@@ -235,6 +314,8 @@ def permission_query_conditions(user=None):
 		return ""
 	t = "`tabWhatsApp Message`"
 	team = f"({t}.source = 'Team WhatsApp' and {_member_condition(emps)})" if emps else "1=0"
+	if "System Manager" not in frappe.get_roles(user):
+		team = f"({team} and ifnull({t}.wa_scope, '') = '')"
 	if _sees_official(user):
 		return f"(ifnull({t}.source, '') != 'Team WhatsApp' or {team})"
 	return team
@@ -252,6 +333,8 @@ def has_permission(doc, ptype=None, user=None, debug=False):
 			return False
 	elif ptype not in (None, "read", "select", "print", "email", "export", "report"):
 		return False  # nobody edits it
+	if doc.get("wa_scope") and "System Manager" not in frappe.get_roles(user):
+		return False
 	emps = chain_employees(user)
 	members = {doc.get("wa_employee"), *(doc.get("wa_visible_to") or "").split(",")} - {None, ""}
 	return bool(emps and members & emps)
@@ -271,17 +354,20 @@ def member_number(member_email):
 
 
 @frappe.whitelist(methods=["POST"])
-def match_numbers(numbers):
-	"""Which of these chat numbers belong to business contacts. Returns the matched ones as given."""
+def match_numbers(numbers, member_email=None):
+	"""Which of these chat numbers are stored for this member. Returns them as given."""
 	_require_sync_role()
+	relink()
 	numbers = json.loads(numbers) if isinstance(numbers, str) else numbers
-	idx = _number_index()
-	return [n for n in (numbers or [])[:5000] if last10(n) in idx]
+	emp = _member(member_email)
+	ctx = _link_context(emp)
+	return [n for n in (numbers or [])[:5000] if _peer_link(n, emp, *ctx)]
 
 
 @frappe.whitelist(methods=["POST"])
-def match_groups(groups):
-	"""groups: [{jid, name, numbers}] -> {jid: {link_doctype, link_name, project}} for groups with a customer or supplier."""
+def match_groups(groups, member_email=None):
+	"""groups: [{jid, name, numbers}] -> {jid: {link_doctype, link_name, project, scope}} for groups with a customer or
+	supplier; those with only a colleague of this member in them come back without a link, as Internal."""
 	_require_sync_role()
 	groups = json.loads(groups) if isinstance(groups, str) else groups
 	parties = _party_index()
@@ -293,12 +379,24 @@ def match_groups(groups):
 		project_customer[name] = customer
 		if status == "Open":
 			open_projects.setdefault(customer, []).append(name)
+	emp = _member(member_email)
+	colleagues = set() if not emp or emp.name in LINKED_ONLY else set(_staff()) - _numbers_of([*LINKED_ONLY, emp.name])
 	out = {}
 	for g in (groups or [])[:500]:
 		link = group_link(g.get("numbers"), parties, calls_project, project_customer, open_projects,
 						  group_limit(g.get("name")))
 		if link:
 			out[g["jid"]] = link
+			hidden = {"chat_jid": g["jid"], "wa_scope": INTERNAL, "source": SOURCE}
+			if frappe.db.exists("WhatsApp Message", hidden):
+				# a customer or supplier has joined: the group is now a customer group from the start
+				frappe.db.set_value("WhatsApp Message", hidden, {"link_to": link["link_doctype"],
+									"link_name": link["link_name"], "wa_project": link["project"], "wa_scope": ""},
+									update_modified=False)
+			continue
+		numbers = {last10(n) for n in g.get("numbers") or []} - {""}
+		if len(numbers) <= group_limit(g.get("name")) and numbers & colleagues:
+			out[g["jid"]] = {"link_doctype": None, "link_name": None, "project": None, "scope": INTERNAL}
 	return out
 
 
@@ -342,12 +440,12 @@ def ingest(member_email, own_number, messages, group=None):
 	group = json.loads(group) if isinstance(group, str) else group
 	if group:
 		return _ingest_group(emp, own_number, group, messages or [])
-	idx = _number_index()
+	ctx = _link_context(emp)
 	stored = skipped = 0
 	deleted = None
 	for m in (messages or [])[:200]:
 		peer = m.get("peer") or ""
-		link = idx.get(last10(peer))
+		link = _peer_link(peer, emp, *ctx)
 		mid = (m.get("message_id") or "")[:140]
 		if not link or not mid or frappe.db.exists("WhatsApp Message", {"message_id": mid, "wa_employee": emp.name}):
 			skipped += 1
@@ -356,15 +454,17 @@ def ingest(member_email, own_number, messages, group=None):
 		if (mid, m.get("chat_jid") or "", emp.name) in deleted:
 			skipped += 1
 			continue
-		_insert(emp, own_number, peer, link, m, mid)
+		_insert(emp, own_number, peer, link, m, mid, {
+			"wa_scope": link["scope"], "wa_sender": (m.get("sender_name") or "")[:140]} if link.get("scope") else None)
 		stored += 1
 	frappe.db.commit()
 	return {"stored": stored, "skipped": skipped}
 
 
 def _ingest_group(emp, own_number, group, messages):
-	if group.get("link_doctype") not in ("Customer", "Supplier") or not frappe.db.exists(
-		group["link_doctype"], group.get("link_name")):
+	hidden = group.get("scope") == INTERNAL and emp.name not in LINKED_ONLY
+	if not hidden and (group.get("link_doctype") not in ("Customer", "Supplier") or not frappe.db.exists(
+		group["link_doctype"], group.get("link_name"))):
 		frappe.throw("Group without a customer or supplier")
 	idx = _number_index()
 	staff = _staff()
@@ -401,13 +501,13 @@ def _ingest_group(emp, own_number, group, messages):
 		person = idx.get(last10(number)) or {}
 		ours = staff.get(last10(number)) if last10(number) else None
 		sender = emp.employee_name if mine else (ours or person.get("contact") or m.get("sender_name") or number)
-		link = {"contact": None if (mine or ours) else person.get("contact"),
+		link = {"contact": None if (mine or ours or hidden) else person.get("contact"),
 				"link_doctype": group["link_doctype"], "link_name": group["link_name"]}
 		_insert(emp, own_number, number, link, m, mid, {
 			"type": "Outgoing" if (mine or ours) else "Incoming",
 			"from": own_number if mine else number, "to": group["jid"], "chat_jid": group["jid"],
 			"wa_group": (group.get("name") or "")[:140], "wa_sender": (sender or "")[:140],
-			"wa_project": group.get("project"), "wa_visible_to": f",{emp.name},"})
+			"wa_project": group.get("project"), "wa_scope": INTERNAL if hidden else "", "wa_visible_to": f",{emp.name},"})
 		stored += 1
 	frappe.db.commit()
 	return {"stored": stored, "skipped": skipped}
@@ -499,6 +599,32 @@ def media_html(url, kind, name=""):
 		return f'<audio src="{u}" controls preload="none" style="display:block;margin:4px 0;max-width:280px"></audio>'
 	label = escape_html(name or url.rsplit("/", 1)[-1])
 	return f'<a href="{u}" target="_blank" rel="noopener">&#128196; {label}</a>'
+
+
+@frappe.whitelist(methods=["POST"])
+def create_contact(name, party_type, party, first_name=None, last_name=None, contact=None):
+	"""From an Unlinked chat: put its number in a new Contact (or an existing one) of this party, and link the chat."""
+	doc = frappe.get_doc("WhatsApp Message", name)
+	doc.check_permission("read")
+	if doc.wa_scope != UNLINKED or doc.wa_group:
+		frappe.throw("This chat is already linked, or is not with an outside number.")
+	if party_type not in LINK_ORDER:
+		frappe.throw("Choose a Customer, Lead, Supplier or Prospect.")
+	phone = "+" + re.sub(r"\D", "", doc.chat_jid.split("@")[0])
+	if contact:
+		c = frappe.get_doc("Contact", contact)
+	else:
+		if not first_name:
+			frappe.throw("First Name is needed for a new contact.")
+		c = frappe.new_doc("Contact")
+		c.update({"first_name": first_name, "last_name": last_name})
+	if last10(phone) not in {last10(p.phone) for p in c.phone_nos}:
+		c.append("phone_nos", {"phone": phone, "is_primary_mobile_no": 0 if any(
+			p.is_primary_mobile_no for p in c.phone_nos) else 1})
+	if not any(l.link_doctype == party_type and l.link_name == party for l in c.links):
+		c.append("links", {"link_doctype": party_type, "link_name": party})
+	c.save()
+	return {"contact": c.name, "linked": relink(force=True)}
 
 
 @frappe.whitelist()
