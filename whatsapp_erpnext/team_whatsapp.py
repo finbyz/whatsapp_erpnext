@@ -461,6 +461,26 @@ def ingest(member_email, own_number, messages, group=None):
 	return {"stored": stored, "skipped": skipped}
 
 
+MENTION = re.compile(r"@(\d{8,20})\b")
+
+
+def name_mentions(text, mentions, idx, staff):
+	"""'@<number>' of a tagged person -> '@Name': a colleague, else the Contact, else the name WhatsApp shows, else the
+	number with a +. `mentions` is {number: WhatsApp name} of the tags the gateway resolved (Mukesh, 24 Dec 2026)."""
+	if not text or "@" not in text:
+		return text
+	mentions = mentions or {}
+
+	def name(mt):
+		num = mt.group(1)
+		contact = (idx.get(last10(num)) or {}).get("contact")
+		who = staff.get(last10(num)) or (contact and (frappe.db.get_value("Contact", contact, "full_name", cache=True)
+			or contact)) or mentions.get(num)
+		return "@" + who.strip() if who and who.strip() else ("@+" + num if num in mentions else mt.group(0))
+
+	return MENTION.sub(name, text)
+
+
 def _ingest_group(emp, own_number, group, messages):
 	hidden = group.get("scope") == INTERNAL and emp.name not in LINKED_ONLY
 	if not hidden and (group.get("link_doctype") not in ("Customer", "Supplier") or not frappe.db.exists(
@@ -498,6 +518,7 @@ def _ingest_group(emp, own_number, group, messages):
 			skipped += 1
 			continue
 		number = m.get("peer") or ""
+		m["text"] = name_mentions(m.get("text"), m.get("mentions"), idx, staff)
 		person = idx.get(last10(number)) or {}
 		ours = staff.get(last10(number)) if last10(number) else None
 		sender = emp.employee_name if mine else (ours or person.get("contact") or m.get("sender_name") or number)

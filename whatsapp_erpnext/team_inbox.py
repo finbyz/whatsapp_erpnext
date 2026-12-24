@@ -216,8 +216,9 @@ def get_thread(chat_id=None, party_type=None, party=None, before=None, limit=60)
 # ---------------------------------------------------------------- reply from the page
 
 def _senders(chat_id, emps):
-	"""Whose number a reply on this chat may go from, for this user: [{emp, name, num}], the default first.
-	A reply goes from the number the chat is on. The user must be that member or above them in Reports-To.
+	"""Whose number a reply on this chat may go from, for this user: [{emp, name, num, me, owner}], the default first.
+	1:1 chat: the user's own number first (Mukesh, 24 Dec 2026), then the number the chat is on, then every other
+	member below the user in Reports-To. Group: only members who are in the group, the user first.
 	Nobody else sends from a LINKED_ONLY number (also the person's personal one). Hidden chats cannot be replied to."""
 	me = frappe.db.get_value("Employee", {"user_id": frappe.session.user, "status": "Active"}, "name")
 	parts = (chat_id or "").split("|")
@@ -227,7 +228,11 @@ def _senders(chat_id, emps):
 		row = frappe.db.sql(f"""select name, wa_employee from {T} where source = %(s)s and {_cond(emps)}
 			and wa_employee = %(emp)s and chat_jid = %(jid)s and ifnull(wa_group, '') = ''
 			order by message_datetime desc limit 1""", args, as_dict=True)
-		cands = [parts[1]] if row else []
+		cands = []
+		if row:
+			below = frappe.get_all("Employee", filters={"status": "Active", "custom_company_mobile": ["is", "set"],
+				**({} if emps is None else {"name": ["in", emps]})}, pluck="name", order_by="employee_name", limit=0)
+			cands = [e for e in dict.fromkeys(([me] if me else []) + [parts[1]] + below) if e == parts[1] or e in below]
 	elif parts[0] == "g" and len(parts) == 2:
 		args["jid"] = parts[1]
 		row = frappe.db.sql(f"""select name, wa_visible_to from {T} where source = %(s)s and {_cond(emps)}
@@ -247,7 +252,7 @@ def _senders(chat_id, emps):
 	info = {d.name: d for d in frappe.get_all("Employee", filters={"name": ["in", cands], "status": "Active"},
 		fields=["name", "employee_name", "user_id", "custom_company_mobile"], limit=0)}
 	out = [{"emp": e, "name": info[e].employee_name, "num": last10(info[e].custom_company_mobile)[-4:], "user": info[e].user_id,
-			"me": e == me} for e in cands if e in info and info[e].user_id and last10(info[e].custom_company_mobile)]
+			"me": e == me, "owner": parts[0] == "d" and e == parts[1]} for e in cands if e in info and info[e].user_id and last10(info[e].custom_company_mobile)]
 	return out, row[0].name
 
 

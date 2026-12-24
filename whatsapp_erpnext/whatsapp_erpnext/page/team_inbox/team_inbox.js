@@ -666,7 +666,7 @@
 				return;
 			}
 			const from = r.options.length > 1
-				? `<label>Goes from <select class="twi-from" aria-label="Send from">${r.options.map((o) => `<option value="${esc(o.emp)}">${esc(o.me ? "your number" : o.name)} ··${esc(o.num)}</option>`).join("")}</select></label>`
+				? `<label>Send from <select class="twi-from" aria-label="Send from">${r.options.map((o) => `<option value="${esc(o.emp)}">${esc(o.me ? "My number" : o.name)} ··${esc(o.num)}${o.owner && !o.me ? " (this chat)" : ""}</option>`).join("")}</select></label>`
 				: "";
 			setHtml(this.el.reply, `
 				<div class="twi-reply-from"><span class="twi-grow" data-r2="fromline"></span>${from}</div>
@@ -685,9 +685,11 @@
 			if (!r || !ta) return;
 			const o = r.options.find((x) => x.emp === r.as) || r.options[0];
 			const first = String(o.name || "").split(" ")[0];
-			box.querySelector("[data-r2]").textContent = o.me
+			const own = r.options.find((x) => x.owner);
+			const other = own && !o.owner ? " This chat is on " + String(own.name || "").split(" ")[0] + "’s number, so the customer gets this in a separate chat." : "";
+			box.querySelector("[data-r2]").textContent = (o.me
 				? "Goes from your number ··" + o.num + "."
-				: "Goes from " + first + "’s number ··" + o.num + ". The customer sees " + first + "; ERP records that you sent it.";
+				: "Goes from " + first + "’s number ··" + o.num + ". The customer sees " + first + "; ERP records that you sent it.") + other;
 			const b = box.querySelector(".twi-send");
 			b.textContent = r.sending ? "Sending..." : o.me ? "Send" : "Send as " + first;
 			b.disabled = r.sending || !ta.value.trim();
@@ -709,7 +711,11 @@
 				r.sending = false;
 				if (this.reply === r) { ta.value = ""; this.syncReply(); ta.focus(); }
 				const t = this.thread;
-				if (t.key === "c:" + r.key) { t.needBottom = true; t.loading = true; this.fetchLatest(t); }
+				const p = r.key.split("|");
+				if (p[0] === "d" && r.as !== p[1]) {
+					// sent from another number: that is its own chat with the same customer, so open it
+					if (this.s.sel === r.key && !this.s.merged) this.s.sel = "d|" + r.as + "|" + p[2];
+				} else if (t.key === "c:" + r.key) { t.needBottom = true; t.loading = true; this.fetchLatest(t); }
 				this.load();
 			}, (xhr) => {
 				r.sending = false;
