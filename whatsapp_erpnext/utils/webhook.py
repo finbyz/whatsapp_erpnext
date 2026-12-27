@@ -24,13 +24,20 @@ def webhook():
 
 
 def _verify_meta_signature():
-	"""Reject POSTs not signed by Meta once the App Secret is configured.
+	"""Reject POSTs that do not come from Meta.
 
 	Meta signs every webhook body with the app secret (X-Hub-Signature-256). Set
-	`whatsapp_app_secret` in site_config.json to enforce it.
+	`whatsapp_app_secret` in site_config.json to check it. Without the secret only events that name
+	our own WhatsApp Business Account are taken: weaker, but an outsider does not know that id.
 	"""
 	secret = frappe.conf.get("whatsapp_app_secret")
 	if not secret:
+		account = (frappe.db.get_single_value("WhatsApp Settings", "business_id") or "").strip()
+		entries = frappe.local.form_dict.get("entry") or []
+		entries = [entries] if isinstance(entries, dict) else entries
+		ids = {str(e.get("id") or "") if isinstance(e, dict) else "" for e in entries}
+		if not account or ids != {account}:
+			frappe.throw("Webhook is not for this WhatsApp account", frappe.PermissionError)
 		return
 	expected = "sha256=" + hmac.new(secret.encode(), frappe.request.get_data(), hashlib.sha256).hexdigest()
 	if not hmac.compare_digest(expected, frappe.get_request_header("X-Hub-Signature-256") or ""):
