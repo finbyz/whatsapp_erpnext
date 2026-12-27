@@ -173,7 +173,7 @@ def send_template_message(self, doc: Document, contact_no=None):
                         now = datetime.now()
                         formatted_datetime = now.strftime("%Y-%m-%d_%H-%M-%S")
                         # File details
-                        filename = f'{doc_data["name"]}-{formatted_datetime}-{doc_data["customer_name"]}.pdf'
+                        filename = f'{doc_data["name"]}-{formatted_datetime}-{doc_data.get("customer_name") or doc_data.get("supplier_name") or doc_data.get("party_name") or ""}.pdf'
                         file_doc = frappe.get_doc({
                             "doctype": "File",
                             # public for the moments Meta needs to fetch it, so the address must not be guessable
