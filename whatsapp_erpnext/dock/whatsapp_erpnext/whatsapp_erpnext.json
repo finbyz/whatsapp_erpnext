@@ -1,0 +1,20 @@
+{
+ "app": "whatsapp_erpnext",
+ "creation": "2026-12-27 08:00:00.000000",
+ "docstatus": 0,
+ "doctype": "Dock",
+ "idx": 0,
+ "items": [
+  {
+   "icon": "message-circle",
+   "link_to": "WhatsApp",
+   "link_type": "Sidebar",
+   "title": "WhatsApp"
+  }
+ ],
+ "modified": "2026-12-27 08:00:00.000000",
+ "modified_by": "Administrator",
+ "name": "whatsapp_erpnext",
+ "owner": "Administrator",
+ "standard": 1
+}

@@ -1,0 +1,22 @@
+{
+ "color": "#1F6FEB",
+ "creation": "2026-12-27 08:00:00.000000",
+ "docstatus": 0,
+ "doctype": "Number Card",
+ "document_type": "",
+ "dynamic_filters_json": "[]",
+ "filters_json": "[]",
+ "function": "Count",
+ "idx": 0,
+ "is_public": 1,
+ "is_standard": 1,
+ "label": "Active Chats (7 days)",
+ "method": "whatsapp_erpnext.team_reports.card_active_chats",
+ "modified": "2026-12-27 08:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "WhatsApp ERPNext",
+ "name": "Active Chats (7 days)",
+ "owner": "Administrator",
+ "show_percentage_stats": 0,
+ "type": "Custom"
+}

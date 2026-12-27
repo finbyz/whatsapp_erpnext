@@ -1,0 +1,205 @@
+{
+ "charts": [],
+ "content": "[{\"id\": \"waIntro001\", \"type\": \"paragraph\", \"data\": {\"col\": 12, \"text\": \"<p><b>Team WhatsApp</b> shows the WhatsApp chats of you and your team in one inbox: who is waiting for a reply, for how long, and on whose number. Reply from the page, with AI suggested replies. The numbers below are for you and everyone who reports to you.</p>\"}}, {\"id\": \"waCard000\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Chats Waiting for Reply\", \"col\": 4}}, {\"id\": \"waCard001\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Longest Wait (hours)\", \"col\": 4}}, {\"id\": \"waCard002\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Active Chats (7 days)\", \"col\": 4}}, {\"id\": \"waHead001\", \"type\": \"header\", \"data\": {\"text\": \"<span class=\\\"h4\\\"><b>Quick access</b></span>\", \"col\": 12}}, {\"id\": \"waShort00\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Open Team Inbox\", \"col\": 3}}, {\"id\": \"waShort01\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Pending Replies\", \"col\": 3}}, {\"id\": \"waShort02\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Response Time\", \"col\": 3}}, {\"id\": \"waShort03\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Customer Activity\", \"col\": 3}}, {\"id\": \"waSpace001\", \"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"id\": \"waHead002\", \"type\": \"header\", \"data\": {\"text\": \"<span class=\\\"h4\\\"><b>Inbox, reports and setup</b></span>\", \"col\": 12}}, {\"id\": \"waLink000\", \"type\": \"card\", \"data\": {\"card_name\": \"Team Inbox\", \"col\": 3}}, {\"id\": \"waLink001\", \"type\": \"card\", \"data\": {\"card_name\": \"Team Reports\", \"col\": 3}}, {\"id\": \"waLink002\", \"type\": \"card\", \"data\": {\"card_name\": \"Notifications from ERP\", \"col\": 3}}, {\"id\": \"waLink003\", \"type\": \"card\", \"data\": {\"card_name\": \"Setup\", \"col\": 3}}]",
+ "creation": "2026-12-27 08:00:00.000000",
+ "custom_blocks": [],
+ "docstatus": 0,
+ "doctype": "Workspace",
+ "for_user": "",
+ "hide_custom": 0,
+ "icon": "message-circle",
+ "idx": 0,
+ "indicator_color": "blue",
+ "is_hidden": 0,
+ "label": "WhatsApp",
+ "links": [
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Team Inbox",
+   "link_count": 2,
+   "onboard": 0,
+   "type": "Card Break"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Team WhatsApp Inbox",
+   "link_to": "team-inbox",
+   "link_type": "Page",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 1,
+   "label": "Pending Replies",
+   "link_to": "Team WhatsApp Pending Replies",
+   "link_type": "Report",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Team Reports",
+   "link_count": 3,
+   "onboard": 0,
+   "type": "Card Break"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 1,
+   "label": "Response Time by Member",
+   "link_to": "Team WhatsApp Response Time",
+   "link_type": "Report",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 1,
+   "label": "Customer Activity",
+   "link_to": "Team WhatsApp Customer Activity",
+   "link_type": "Report",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 1,
+   "label": "Daily Volume",
+   "link_to": "Team WhatsApp Daily Volume",
+   "link_type": "Report",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Notifications from ERP",
+   "link_count": 3,
+   "onboard": 0,
+   "type": "Card Break"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 1,
+   "label": "Notification Delivery",
+   "link_to": "WhatsApp Notification Delivery",
+   "link_type": "Report",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "WhatsApp Messages",
+   "link_to": "WhatsApp Message",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "WhatsApp Templates",
+   "link_to": "WhatsApp Templates",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Setup",
+   "link_count": 3,
+   "onboard": 0,
+   "type": "Card Break"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "WhatsApp Settings",
+   "link_to": "WhatsApp Settings",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Contacts",
+   "link_to": "Contact",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Notifications",
+   "link_to": "Notification",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  }
+ ],
+ "modified": "2026-12-27 08:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "WhatsApp ERPNext",
+ "name": "WhatsApp",
+ "number_cards": [
+  {
+   "label": "Chats Waiting for Reply",
+   "number_card_name": "Chats Waiting for Reply"
+  },
+  {
+   "label": "Longest Wait (hours)",
+   "number_card_name": "Longest Wait (hours)"
+  },
+  {
+   "label": "Active Chats (7 days)",
+   "number_card_name": "Active Chats (7 days)"
+  }
+ ],
+ "owner": "Administrator",
+ "parent_page": "",
+ "public": 1,
+ "quick_lists": [],
+ "roles": [],
+ "sequence_id": 1.0,
+ "shortcuts": [
+  {
+   "color": "Blue",
+   "doc_view": "",
+   "label": "Open Team Inbox",
+   "link_to": "team-inbox",
+   "type": "Page"
+  },
+  {
+   "color": "Red",
+   "doc_view": "",
+   "label": "Pending Replies",
+   "link_to": "Team WhatsApp Pending Replies",
+   "type": "Report"
+  },
+  {
+   "color": "Orange",
+   "doc_view": "",
+   "label": "Response Time",
+   "link_to": "Team WhatsApp Response Time",
+   "type": "Report"
+  },
+  {
+   "color": "Grey",
+   "doc_view": "",
+   "label": "Customer Activity",
+   "link_to": "Team WhatsApp Customer Activity",
+   "type": "Report"
+  }
+ ],
+ "standard": 1,
+ "title": "WhatsApp",
+ "type": "Workspace"
+}

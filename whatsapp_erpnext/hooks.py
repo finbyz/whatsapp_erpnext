@@ -14,7 +14,7 @@ add_to_apps_screen = [
 		"name": "whatsapp_erpnext",
 		"logo": "/assets/whatsapp_erpnext/images/whatsapp_erpnext-logo.svg",
 		"title": "WhatsApp",
-		"route": "/app/team-inbox",
+		"route": "/desk/whatsapp",
 	}
 ]
 
