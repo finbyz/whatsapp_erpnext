@@ -6,6 +6,7 @@ import frappe
 import json
 import requests
 import time
+from urllib.parse import urlparse
 from frappe.utils import get_site_name
 from werkzeug.wrappers import Response
 import frappe.utils
@@ -42,6 +43,12 @@ def _verify_meta_signature():
 	expected = "sha256=" + hmac.new(secret.encode(), frappe.request.get_data(), hashlib.sha256).hexdigest()
 	if not hmac.compare_digest(expected, frappe.get_request_header("X-Hub-Signature-256") or ""):
 		frappe.throw("Invalid webhook signature", frappe.PermissionError)
+
+
+def _is_meta_url(url):
+	"""The access token goes along with the download, so only to Meta's own servers."""
+	parts = urlparse(url or "")
+	return parts.scheme == "https" and (parts.hostname or "").endswith((".fbsbx.com", ".facebook.com", ".whatsapp.net"))
 
 
 def get():
@@ -143,14 +150,16 @@ def post():
 				}).insert(ignore_permissions=True)
 			
 			elif message_type in ["image", "audio", "video", "document"]:
-				media_id = message[message_type]["id"]
+				media_id = str(message[message_type]["id"])
+				if not (media_id.isascii() and media_id.isdigit()):
+					frappe.throw("Invalid media id", frappe.PermissionError)
 				settings = frappe.get_doc("WhatsApp Settings", "WhatsApp Settings")
 				token = settings.get_password("token")
 				url = f"{settings.url}/{settings.version}/"
 				headers = {
 					'Authorization': 'Bearer ' + token
 				}
-				response = requests.get(f'{url}{media_id}/', headers=headers)
+				response = requests.get(f'{url}{media_id}/', headers=headers, timeout=30)
 
 				if response.status_code == 200:
 					media_data = response.json()
@@ -158,7 +167,9 @@ def post():
 					mime_type = media_data.get("mime_type")
 					file_extension = mime_type.split('/')[1]
 
-					media_response = requests.get(media_url, headers=headers)
+					if not _is_meta_url(media_url):
+						frappe.throw("Media is not on a Meta server", frappe.PermissionError)
+					media_response = requests.get(media_url, headers=headers, timeout=60)
 					if media_response.status_code == 200:
 						file_data = media_response.content
 						time.sleep(1)
