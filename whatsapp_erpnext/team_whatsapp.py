@@ -13,7 +13,6 @@
 
 import base64
 import json
-import mimetypes
 import re
 from urllib.parse import quote
 

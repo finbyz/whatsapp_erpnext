@@ -7,11 +7,9 @@ import json
 import requests
 import time
 from urllib.parse import urlparse
-from frappe.utils import get_site_name
 from werkzeug.wrappers import Response
 import frappe.utils
 from datetime import datetime
-import pytz
 from frappe.utils import cint
 
 
