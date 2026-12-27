@@ -144,8 +144,15 @@ def retry_failed_whatsapp_messages():
 
     for message in failed_messages:
         whatsapp_msg = frappe.get_doc("WhatsApp Message", message.name)
-        
-        data = prepare_retry_data(whatsapp_msg)
+        # counted before the send, so a message that keeps failing stops after 5 tries
+        whatsapp_msg.db_set("retry_count", (whatsapp_msg.retry_count or 0) + 1)
+
+        try:
+            data = prepare_retry_data(whatsapp_msg)
+        except Exception:
+            # one unreadable message must not stop the ones after it
+            frappe.log_error(title=f"WhatsApp retry failed: {whatsapp_msg.name}")
+            continue
         if not data:
             continue
         token = settings.get_password("token")
@@ -155,16 +162,17 @@ def retry_failed_whatsapp_messages():
             "content-type": "application/json"
         }
 
-        response = make_post_request(
-            f"{settings.url}/{settings.version}/{settings.phone_id}/messages",
-            headers=headers,
-            data=json.dumps(data),
-        )
+        try:
+            response = make_post_request(
+                f"{settings.url}/{settings.version}/{settings.phone_id}/messages",
+                headers=headers,
+                data=json.dumps(data),
+            )
+        except Exception:
+            continue  # make_post_request has logged it
 
-        whatsapp_msg.rejection_remakrs = ""
-        whatsapp_msg.retry_count += 1
-        whatsapp_msg.save(ignore_permissions=True)  # Save changes
-        if "messages" in response and response["messages"]:
+        if response and response.get("messages"):
+            whatsapp_msg.status = "Sent"  # else it is sent again on the next run; Meta reports a new failure itself
             message_id = response["messages"][0]["id"]
             whatsapp_msg.message_id = message_id
             whatsapp_msg.error_field = str(response)  

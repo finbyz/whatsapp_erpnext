@@ -453,7 +453,8 @@ def retry_message(whatsapp_msg_id):
     whatsapp_msg.retry_count += 1
     if "messages" in response and response["messages"]:
         message_id = response["messages"][0]["id"]
-        whatsapp_msg.message_id = message_id 
+        whatsapp_msg.message_id = message_id
+        whatsapp_msg.status = "Sent"  # else the scheduled retry sends it once more
         whatsapp_msg.error_field = str(response)  
         whatsapp_msg.rejection_remakrs = ""  # Clear rejection remarks
         whatsapp_msg.save(ignore_permissions=True)  # Save changes
