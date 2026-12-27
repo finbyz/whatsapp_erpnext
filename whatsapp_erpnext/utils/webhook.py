@@ -134,7 +134,8 @@ def post():
 					"link_to": link_to,
 					"link_name": link_name,
 					"contact": contact_name,
-					"message": message['text']['body'],
+					# stored as HTML and shown in the desk: text from outside is never markup
+					"message": frappe.utils.escape_html(message['text']['body']),
 					"message_id": message['id'],
 					"content_type":message_type,
 					"error_field": str(data),
