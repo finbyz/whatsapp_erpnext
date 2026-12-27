@@ -251,7 +251,8 @@ def send_template_message(self, doc: Document, contact_no=None):
                         filename = f'{doc_data["name"]}-{formatted_datetime}-{doc_data["customer_name"]}.pdf'
                         file_doc = frappe.get_doc({
                             "doctype": "File",
-                            "file_name": filename,
+                            # public for the moments Meta needs to fetch it, so the address must not be guessable
+                            "file_name": f"{frappe.generate_hash(length=20)}-{doc_data['name']}.pdf",
                             "attached_to_doctype": doc_data["doctype"],
                             "attached_to_name": doc_data["name"],
                             "is_private": 0,  # make public
