@@ -9,6 +9,7 @@ Typical use:
   whatsapp_find_chat("customer or person")        find the chat to write on
   whatsapp_read_chat(chat_id)                     read it before answering
   whatsapp_send_message(chat_id, text, from_account="name")   send, from my number or a reportee's
+  whatsapp_send_new_chat(to, text)                first message to an Employee or Contact with no chat yet
 """
 
 from html import unescape
@@ -173,3 +174,72 @@ def whatsapp_send_message(chat_id, text, from_account=None):
 	return {"sent": True, "message": res["name"], "from": sender["name"], "number_ends": sender["num"],
 			"same_thread": bool(sender["owner"]) or chat_id.startswith("g|"),
 			"at": str(now_datetime())[:16]}
+
+
+def _digits(v):
+	return "".join(ch for ch in str(v or "") if ch.isdigit())
+
+
+def _recipient(to):
+	"""One WhatsApp number from ERP records for a name or a number: (label, digits). Only people who are in ERP
+	(Employee or Contact) can get a first message, never a number that is in no record."""
+	q = (to or "").strip()
+	d = _digits(q)
+	by_number = len(d) >= 10 and len(d) >= len(q.replace(" ", "")) - 3
+	found = {}
+	emp_filters = {"status": "Active"}
+	if not by_number:
+		emp_filters["employee_name"] = ["like", f"%{q}%"]
+	for e in frappe.get_all("Employee", filters=emp_filters, fields=["employee_name", "custom_company_mobile", "cell_number"], limit=0):
+		num = _digits(e.custom_company_mobile) or _digits(e.cell_number)
+		if len(num) >= 10 and (not by_number or num[-10:] == d[-10:]):
+			found.setdefault(num[-10:], (e.employee_name + " (colleague)", num))
+	contacts = frappe.get_list("Contact", fields=["name", "full_name"], limit=0,
+		filters=[["Contact Phone", "phone", "like", f"%{d[-10:]}"]] if by_number else {"full_name": ["like", f"%{q}%"]})
+	for c in contacts[:30]:
+		for p in frappe.get_all("Contact Phone", filters={"parent": c.name}, fields=["phone"], order_by="is_primary_mobile_no desc, idx asc", limit=0):
+			num = _digits(p.phone)
+			if len(num) >= 10 and (not by_number or num[-10:] == d[-10:]):
+				found.setdefault(num[-10:], (c.full_name or c.name, num))
+				break
+	if len(found) != 1:
+		if not found:
+			frappe.throw(f"'{to}' is not in ERP as an Employee or a Contact with a mobile number. Add the Contact first.")
+		frappe.throw(f"More than one person matches '{to}': " + ", ".join(f"{n} (··{k[-4:]})" for k, (n, _) in list(found.items())[:15])
+					 + ". Say which one, by full name or number.")
+	label, num = next(iter(found.values()))
+	return label, ("91" + num if len(num) == 10 else num)
+
+
+@frappe.whitelist(methods=["POST"])
+def whatsapp_send_new_chat(to, text, from_account=None):
+	"""Send a WhatsApp text to a person the sending number has no chat with yet (for an existing chat use
+	whatsapp_send_message). `to`: the name or the mobile number of an Employee or a Contact in ERP; a number that is in
+	no ERP record is refused. `from_account`: whose number it goes from, the user's own when empty, or a member's
+	below them (employee id, name or last 4 digits). It really goes out, so show the user the text, the person and
+	the sending number and get their yes first. If a chat already exists on that number, the message continues it."""
+	text = (text or "").strip()
+	if not text or len(text) > ti.MAX_CHARS:
+		frappe.throw(f"Write a message of up to {ti.MAX_CHARS} characters.")
+	emps = ti._scope()
+	me = frappe.db.get_value("Employee", {"user_id": frappe.session.user, "status": "Active"}, "name")
+	rows = frappe.get_all("Employee", filters={"status": "Active", "custom_company_mobile": ["is", "set"], "user_id": ["is", "set"],
+		**({} if emps is None else {"name": ["in", list(emps)]})}, fields=["name", "employee_name", "user_id", "custom_company_mobile"], limit=0)
+	allowed = [{"id": e.name, "name": e.employee_name, "num": ti.last10(e.custom_company_mobile)[-4:], "user": e.user_id}
+			   for e in rows if e.name == me or e.name not in ti.LINKED_ONLY]
+	if from_account and str(from_account).strip().lower() not in ("me", "mine", "my"):
+		sender = _pick(from_account, allowed, "number you can send from")
+	else:
+		sender = next((a for a in allowed if a["id"] == me), None)
+		if not sender:
+			frappe.throw("Your own company number is not set up for WhatsApp. Say whose number to send from.")
+	label, num = _recipient(to)
+	jid = num + "@s.whatsapp.net"
+	chat_id = f"d|{sender['id']}|{jid}"
+	if ti._senders(chat_id, emps)[1]:
+		res = whatsapp_send_message(chat_id, text, sender["id"])
+		return {**res, "to": label, "new_chat": False}
+	res = ti._gateway({"member_email": sender["user"], "chat_jid": jid, "text": text})
+	frappe.logger("team_whatsapp").info(f"new chat send by {frappe.session.user} from {sender['id']} to ..{num[-4:]} id {res.get('message_id')}")
+	return {"sent": True, "new_chat": True, "to": label, "to_ends": num[-4:], "from": sender["name"], "number_ends": sender["num"],
+			"at": str(now_datetime())[:16], "note": "It shows on the Team WhatsApp page after the next sync, if that chat is one the page shows."}
