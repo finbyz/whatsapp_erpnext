@@ -27,6 +27,11 @@ def period(filters, default_days=30):
 	return from_date, to_date
 
 
+def plain(text):
+	"""Report cells are drawn as HTML, and chat text and group names come from outside: no markup characters."""
+	return (text or "").replace("<", "\u2039").replace(">", "\u203a")
+
+
 def hours(seconds):
 	return round(seconds / 3600.0, 2)
 
@@ -88,7 +93,7 @@ def collect(from_date, to_date, member=None, party_type=None):
 		if r.link_to and r.link_name:
 			c.party_type, c.party = r.link_to, r.link_name
 		c.last_at = r.message_datetime
-		c.last_text = unescape(strip_html((r.message or "").replace("<br>", " "))).strip()[:140] or f"[{r.content_type or 'message'}]"
+		c.last_text = plain(unescape(strip_html((r.message or "").replace("<br>", " "))).strip()[:140]) or f"[{r.content_type or 'message'}]"
 
 	out = list(chats.values())
 	missing = {e for c in out for e in c.owners if e not in names}
@@ -113,9 +118,9 @@ def collect(from_date, to_date, member=None, party_type=None):
 	people = {d.name: d.full_name or d.name for d in frappe.get_all("Contact", filters={"name": ["in", list(contacts)]},
 		fields=["name", "full_name"], limit=0)} if contacts else {}
 	for c in out:
-		c.party_name = titles.get(c.party_type, {}).get(c.party) or c.party or ""
-		c.person = people.get(c.contact, "") if c.contact else ""
-		c.title = c.group or c.party_name or c.person or c.id.split("|")[-1].split("@")[0]
+		c.party_name = plain(titles.get(c.party_type, {}).get(c.party) or c.party)
+		c.person = plain(people.get(c.contact)) if c.contact else ""
+		c.title = plain(c.group) or c.party_name or c.person or c.id.split("|")[-1].split("@")[0]
 		c.members = ", ".join(names.get(e) or e for e in c.owners)
 	return frappe._dict(now=now_datetime(), names=names, chats=out, scope=emps)
 
