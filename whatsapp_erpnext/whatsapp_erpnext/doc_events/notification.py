@@ -2,82 +2,9 @@
 import json
 import frappe ,re
 from frappe.model.document import Document
-from frappe.utils.safe_exec import get_safe_globals, safe_exec
+from frappe.utils.safe_exec import get_safe_globals
 from frappe.integrations.utils import make_post_request
-from frappe.desk.form.utils import get_pdf_link
-from frappe.utils.background_jobs import enqueue
 from datetime import datetime
-from frappe.utils import now_datetime
-
-def clear_notification_map():
-    # After commit, so a request running meanwhile cannot cache the old list again
-    frappe.db.after_commit.add(lambda: frappe.cache().delete_value("whatsapp_notification_map"))
-
-
-def validate(self, method):
-    clear_notification_map()
-    if self.channel == "WhatsApp":
-        fields = frappe.get_doc("DocType", self.document_type).fields
-        fields += frappe.get_all(
-            "Custom Field", filters={"dt": self.document_type}, fields=["fieldname"]
-        )
-        # if not any(field.fieldname == self.custom_receiver_mobile for field in fields): # noqa
-        # 	frappe.throw(f"Field name {self.custom_receiver_mobile} does not exists")
-
-
-def on_trash(self, method):
-    clear_notification_map()
-    # if self.channel == "WhatsApp":
-    # 	if self.notification_type == "Scheduler Event":
-    # 		frappe.delete_doc("Scheduled Job Type", self.name)
-
-    # 	frappe.cache().delete_value("whatsapp_notification_map")
-
-
-def after_insert(self, method):
-    pass
-    # if self.channel == "WhatsApp":
-    # 	if self.notification_type == "Scheduler Event":
-    # 		method = f"whatsapp_erpnext.utils.trigger_whatsapp_notifications_{self.event_frequency.lower().replace(' ', '_')}" # noqa
-    # 		job = frappe.get_doc(
-    # 			{
-    # 				"doctype": "Scheduled Job Type",
-    # 				"method": method,
-    # 				"frequency": self.event_frequency
-    # 			}
-    # 		)
-
-    # 		job.insert()
-
-
-def format_number(self, number):
-    if number.startswith("+"):
-        number = number[1 : len(number)]
-
-    return number
-
-
-def send_scheduled_message(self) -> dict:
-    safe_exec(self.condition, get_safe_globals(), dict(doc=self))
-    language_code = frappe.db.get_value(
-        "WhatsApp Templates", self.template, fieldname="language_code"
-    )
-    if language_code:
-        for contact in self._contact_list:
-            data = {
-                "messaging_product": "whatsapp",
-                "to": self.format_number(contact),
-                "type": "template",
-                "template": {
-                    "name": self.template,
-                    "language": {"code": language_code},
-                    "components": [],
-                },
-            }
-
-            self.notify(data)
-    # return _globals.frappe.flags
-
 
 def send_template_message(self, doc: Document, contact_no=None):
     """Specific to Document Event triggered Server Scripts."""
@@ -410,12 +337,6 @@ def notify(self, data, label=None):
             alert=True,
         )
 
-
-def format_number(self, number):
-    if number.startswith("+"):
-        number = number[1 : len(number)]
-
-    return number
 
 @frappe.whitelist(methods=["POST"])
 def send_notification(notification, ref_doctype, ref_docname, mobile_no=None):

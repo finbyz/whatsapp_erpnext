@@ -163,11 +163,6 @@ override_doctype_class = {
 # Hook on document methods and events
 
 doc_events = {
-	"Notification": {
-		"on_trash": "whatsapp_erpnext.whatsapp_erpnext.doc_events.notification.on_trash",
-        "validate": "whatsapp_erpnext.whatsapp_erpnext.doc_events.notification.validate",
-        "after_insert": "whatsapp_erpnext.whatsapp_erpnext.doc_events.notification.after_insert"
-	},
     # NewV16: the "*" hook to utils.run_server_script_for_doc_event was removed. Frappe already runs every
     # enabled Notification (Event = Method included) through override.notification.Notification.send, which
     # sends the WhatsApp template; the hook sent the same message a second time.
