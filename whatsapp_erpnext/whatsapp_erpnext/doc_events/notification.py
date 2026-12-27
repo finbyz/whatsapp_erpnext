@@ -160,8 +160,6 @@ def send_template_message(self, doc: Document, contact_no=None):
                     
                     file_doc = None
                     if self.attach_print:
-                        key = doc.get_document_share_key()
-
                         # Generate PDF content
                         pdf_file = frappe.get_print(
                             doc_data["doctype"],
