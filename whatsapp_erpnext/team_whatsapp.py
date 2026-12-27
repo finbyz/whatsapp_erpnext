@@ -325,6 +325,10 @@ def has_permission(doc, ptype=None, user=None, debug=False):
 	user = user or frappe.session.user
 	if user == "Administrator":
 		return True
+	if ptype not in (None, "read", "select", "print", "email", "export", "report", "create") and doc.get("name"):
+		# the caller may hand in a changed copy of the row (frappe.client.save), so judge the row as it is stored
+		doc = frappe.db.get_value("WhatsApp Message", doc.get("name"),
+								  ["source", "wa_employee", "wa_visible_to", "wa_scope"], as_dict=True) or doc
 	if doc.get("source") != SOURCE:
 		return _sees_official(user)  # a bool: since v16 Frappe reads None as a refusal
 	if ptype == "delete":
