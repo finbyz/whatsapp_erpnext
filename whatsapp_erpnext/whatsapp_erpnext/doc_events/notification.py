@@ -416,7 +416,7 @@ def format_number(self, number):
 
     return number
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def send_notification(notification, ref_doctype, ref_docname, mobile_no=None):
     noti_doc = frappe.get_doc("Notification", notification)
     ref_doc = frappe.get_doc(ref_doctype, ref_docname)
@@ -507,7 +507,7 @@ def save_whatsapp_log(self, data, message_id, label=None,retry=False):
     })
     whatsapp_message.save(ignore_permissions=True)
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def retry_message(whatsapp_msg_id):
     """Retry sending a WhatsApp message based on message ID."""
     frappe.has_permission("WhatsApp Message", "write", whatsapp_msg_id, throw=True)

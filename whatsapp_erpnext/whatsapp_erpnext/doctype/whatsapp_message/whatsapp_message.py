@@ -195,7 +195,7 @@ def get_messages(contact_number, party_type=None, party=None):
 
 	return messages
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def send_message(contact, content, party_type=None, party=None):
 	settings = frappe.get_doc("WhatsApp Settings", "WhatsApp Settings")
 	business_number = settings.get("phone_id") or ""

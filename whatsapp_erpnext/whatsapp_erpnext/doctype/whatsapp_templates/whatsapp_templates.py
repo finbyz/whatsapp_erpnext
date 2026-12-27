@@ -151,7 +151,7 @@ class WhatsAppTemplates(Document):
 
 		return header
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def fetch():
 	"""Fetch templates from meta."""
 	frappe.has_permission("WhatsApp Templates", "create", throw=True)
