@@ -140,6 +140,8 @@
 .twi-root .twi-text { line-height: 1.4; }
 .twi-root .twi-text.twi-plain { white-space: pre-wrap; }
 .twi-root .twi-text p { margin: 0; }
+.twi-root .twi-text a, .twi-root .twi-text a.twi-link { color: #1557C0; text-decoration: underline; text-underline-offset: 2px; overflow-wrap: anywhere; cursor: pointer; }
+.twi-root .twi-text a:hover { color: #0B3A8A; }
 .twi-root .twi-text img { max-width: 100%; }
 .twi-root .twi-at { font-size: 11px; color: #5B6577; text-align: right; }
 .twi-root .twi-img { display: block; margin: 3px 0; }

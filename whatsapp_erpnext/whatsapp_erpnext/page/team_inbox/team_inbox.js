@@ -25,6 +25,38 @@
 	const ICON_BACK = '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#12284C" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"></path></svg>';
 	const ICON_FILE = '<svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#1A4FB0" stroke-width="2" stroke-linejoin="round"><path d="M6 3h8l4 4v14H6z"></path><path d="M14 3v4h4"></path></svg>';
 
+	// Web addresses inside a message become real links. Only text is touched, markup that is already there stays.
+	const URL_RE = /((?:https?:\/\/|www\.)[^\s<>"']*[^\s<>"'.,;:!?)\]}])/gi;
+	function linkify(html) {
+		if (!html || !/(https?:\/\/|www\.)/i.test(html)) return html;
+		const t = document.createElement("template");
+		t.innerHTML = html;
+		const walker = document.createTreeWalker(t.content, NodeFilter.SHOW_TEXT);
+		const nodes = [];
+		while (walker.nextNode()) nodes.push(walker.currentNode);
+		nodes.forEach((n) => {
+			if (!n.parentNode || (n.parentElement && n.parentElement.closest("a"))) return;
+			const parts = n.nodeValue.split(URL_RE);
+			if (parts.length < 2) return;
+			const frag = document.createDocumentFragment();
+			parts.forEach((part, i) => {
+				if (i % 2 === 0) { if (part) frag.appendChild(document.createTextNode(part)); return; }
+				const a = document.createElement("a");
+				a.href = /^www\./i.test(part) ? "https://" + part : part;
+				a.textContent = part;
+				frag.appendChild(a);
+			});
+			n.parentNode.replaceChild(frag, n);
+		});
+		t.content.querySelectorAll("a[href]").forEach((a) => {
+			if (!/^https?:\/\//i.test(a.getAttribute("href"))) return;
+			a.target = "_blank";
+			a.rel = "noopener noreferrer";
+			a.classList.add("twi-link");
+		});
+		return t.innerHTML;
+	}
+
 	const esc = (v) => frappe.utils.escape_html(String(v === null || v === undefined ? "" : v));
 	const initials = (name) => String(name || "?").trim().split(/\s+/).map((w) => w.charAt(0)).slice(0, 2).join("").toUpperCase();
 	const pad2 = (n) => (n < 10 ? "0" : "") + n;
@@ -976,7 +1008,7 @@
 			}
 			if (out && m.by) who = (who ? who + " \u00b7 " : "") + "sent by " + m.by;
 			const kind = m.kind || "text";
-			const body = m.html || "";
+			const body = linkify(m.html || "");
 			let file = "";
 			if (m.attach && /^(\/(?!\/)|https?:\/\/)/i.test(m.attach)) {
 				const url = esc(m.attach);
