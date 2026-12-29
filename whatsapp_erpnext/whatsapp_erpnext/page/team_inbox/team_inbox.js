@@ -24,6 +24,7 @@
 	const ICON_SEARCH = '<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#5B6577" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>';
 	const SPEECH = window.SpeechRecognition || window.webkitSpeechRecognition;
 	const ICON_MIC = '<svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
+	const sgParts = (t) => String(t || "").split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean);
 	const ICON_BACK = '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#12284C" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"></path></svg>';
 	const ICON_FILE = '<svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#1A4FB0" stroke-width="2" stroke-linejoin="round"><path d="M6 3h8l4 4v14H6z"></path><path d="M14 3v4h4"></path></svg>';
 
@@ -879,8 +880,8 @@
 			else if (typing) html = "";
 			else {
 				html = `<div class="twi-sg-list">${sg.items.map((t, i) => `<div class="twi-sg">
-						<button type="button" class="twi-sg-text" data-act="usesugg" data-val="${i}" title="${esc(t)}"><span>${esc(t)}</span></button>
-						<button type="button" class="twi-sg-send" data-act="sendsugg" data-val="${i}" title="Send this reply now">Send</button>
+						<button type="button" class="twi-sg-text" data-act="usesugg" data-val="${i}" title="${esc(t)}"><span>${sgParts(t).map(esc).join('<i class="twi-sg-sep"></i>')}</span></button>
+						<button type="button" class="twi-sg-send" data-act="sendsugg" data-val="${i}" title="${sgParts(t).length > 1 ? "Send these as " + sgParts(t).length + " messages" : "Send this reply now"}">Send${sgParts(t).length > 1 ? " " + sgParts(t).length : ""}</button>
 					</div>`).join("")}</div>`;
 			}
 			box.innerHTML = html;
@@ -920,7 +921,10 @@
 			this.syncReply();
 			this.el.reply.classList.add("twi-sending");
 			const done = () => this.el.reply.classList.remove("twi-sending");
-			frappe.call({ method: API + "send_reply", type: "POST", args: { chat_id: r.key, text: text, as_employee: r.as } }).then(() => {
+			// A blank line starts a new message: a suggestion of two or three short messages goes out as that many.
+			const parts = text.split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean);
+			const one = (t) => frappe.call({ method: API + "send_reply", type: "POST", args: { chat_id: r.key, text: t, as_employee: r.as } });
+			parts.slice(1).reduce((p, t) => p.then(() => one(t)), one(parts[0])).then(() => {
 				done();
 				if (typeof ready !== "string") this.drafts.delete(r.key);
 				r.sg = null;

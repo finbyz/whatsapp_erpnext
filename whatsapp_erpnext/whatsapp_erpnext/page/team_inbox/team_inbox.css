@@ -170,7 +170,8 @@
 .twi-root .twi-sg-text { flex: 1; min-width: 0; text-align: left; border: 0; background: transparent; color: #12284C; font: inherit; font-size: 12.5px; line-height: 1.3; padding: 5px 9px; cursor: pointer; white-space: normal; overflow-wrap: anywhere; }
 .twi-root .twi-sg-text span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
 .twi-root .twi-sg-text:hover { background: #E6F0FF; }
-.twi-root .twi-sg-send { flex: none; border: 0; border-left: 1px solid #CFE0FB; background: #FFF4DC; color: #12284C; font-size: 12px; font-weight: 700; padding: 0 12px; cursor: pointer; }
+.twi-root .twi-sg-sep { display: inline-block; width: 1px; height: 12px; margin: 0 8px; background: #7FA3D9; vertical-align: -1px; }
+.twi-root .twi-sg-send { white-space: nowrap; flex: none; border: 0; border-left: 1px solid #CFE0FB; background: #FFF4DC; color: #12284C; font-size: 12px; font-weight: 700; padding: 0 12px; cursor: pointer; }
 .twi-root .twi-sg-send:hover { background: #F5A524; }
 .twi-root .twi-reply.twi-sending .twi-sg-send, .twi-root .twi-reply.twi-sending .twi-sg-text { pointer-events: none; opacity: .55; }
 .twi-root .twi-sg-text:focus-visible, .twi-root .twi-sg-send:focus-visible, .twi-root .twi-sg-more:focus-visible { outline: 2px solid #1F6FEB; outline-offset: -2px; }
