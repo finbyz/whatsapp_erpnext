@@ -374,6 +374,11 @@
 			if (name === "send") return this.sendReply();
 			if (name === "suggest") return this.startSuggest(false);
 			if (name === "moresugg") return this.startSuggest(true);
+			if (name === "togglesugg") {
+				this.sgHidden = !this.sgHidden;
+				try { localStorage.setItem("twi_sg_hidden", this.sgHidden ? "1" : ""); } catch (e) { /* private mode */ }
+				return this.drawSuggest();
+			}
 			if (name === "usesugg" || name === "sendsugg") {
 				const r = this.reply;
 				const text = r && r.sg && r.sg.items ? r.sg.items[cint(val)] : "";
@@ -793,6 +798,9 @@
 		}
 
 		drawSuggest() {
+			if (this.sgHidden === undefined) {
+				try { this.sgHidden = !!localStorage.getItem("twi_sg_hidden"); } catch (e) { this.sgHidden = false; }
+			}
 			const r = this.reply;
 			const box = this.el.reply.querySelector("[data-r2s]");
 			if (!r || !box) return;
@@ -802,10 +810,12 @@
 			else if (sg.state === "idle") html = `<button type="button" class="twi-sg-more" data-act="suggest" data-val="">Suggest replies</button>`;
 			else if (sg.state === "loading") html = `<span class="twi-sg-note">Writing reply options...</span>`;
 			else if (!sg.items.length) html = `<span class="twi-sg-note">${esc(sg.error || "No suggestion for this chat.")}</span><button type="button" class="twi-sg-more" data-act="moresugg" data-val="">Try again</button>`;
-			else {
-				html = `<div class="twi-sg-head"><span>Suggested replies · click to edit, or send as it is</span><button type="button" class="twi-sg-more" data-act="moresugg" data-val="">Other options</button></div>
+			else if (this.sgHidden) {
+				html = `<div class="twi-sg-head"><span>${sg.items.length} suggested replies ready</span><button type="button" class="twi-sg-more" data-act="togglesugg" data-val="">Show</button></div>`;
+			} else {
+				html = `<div class="twi-sg-head"><span>Suggested replies · click to edit, or send as it is</span><button type="button" class="twi-sg-more" data-act="moresugg" data-val="">Other options</button><button type="button" class="twi-sg-more" data-act="togglesugg" data-val="">Hide</button></div>
 					<div class="twi-sg-list">${sg.items.map((t, i) => `<div class="twi-sg">
-						<button type="button" class="twi-sg-text" data-act="usesugg" data-val="${i}" title="Put this in the reply box to edit">${esc(t)}</button>
+						<button type="button" class="twi-sg-text" data-act="usesugg" data-val="${i}" title="${esc(t)}"><span>${esc(t)}</span></button>
 						<button type="button" class="twi-sg-send" data-act="sendsugg" data-val="${i}" title="Send this reply now">Send</button>
 					</div>`).join("")}</div>`;
 			}
@@ -821,9 +831,12 @@
 			const first = String(o.name || "").split(" ")[0];
 			const own = r.options.find((x) => x.owner);
 			const other = own && !o.owner ? " This chat is on " + String(own.name || "").split(" ")[0] + "’s number, so the customer gets this in a separate chat." : "";
-			box.querySelector("[data-r2]").textContent = (o.me
+			const line = box.querySelector("[data-r2]");
+			line.textContent = (o.me
 				? "Goes from your number ··" + o.num + "."
 				: "Goes from " + first + "’s number ··" + o.num + ". The customer sees " + first + "; ERP records that you sent it.") + other;
+			line.title = line.textContent;
+			line.classList.toggle("twi-wrap", !!other);  // the separate-chat warning is always shown in full
 			const b = box.querySelector(".twi-send");
 			b.textContent = r.sending ? "Sending..." : o.me ? "Send" : "Send as " + first;
 			b.disabled = r.sending || !ta.value.trim();
