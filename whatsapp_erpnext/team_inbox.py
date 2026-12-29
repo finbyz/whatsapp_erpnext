@@ -286,22 +286,31 @@ def send_options(chat_id):
 	return [{k: v for k, v in s.items() if k != "user"} for s in senders]
 
 
-def _gateway(payload):
-	import requests
-
+def _gateway_address(path):
 	user = frappe.db.get_value("Has Role", {"role": SYNC_ROLE, "parenttype": "User"}, "parent")
 	key = frappe.db.get_value("User", user, "api_key") if user else None
 	if not key:
 		frappe.throw("Sending is not set up on this site.")
 	secret = frappe.utils.password.get_decrypted_password("User", user, "api_secret")
-	url = (frappe.conf.get("team_whatsapp_gateway") or "http://127.0.0.1:3032").rstrip("/") + "/internal/send"
+	base = (frappe.conf.get("team_whatsapp_gateway") or "http://127.0.0.1:3032").rstrip("/")
+	return f"{base}/internal/{path}", {"Authorization": f"token {key}:{secret}"}
+
+
+def post_gateway(url, headers, payload, timeout):
+	"""The answer of the gateway, always a dict. No database here, so it may run in a thread."""
+	import requests
+
 	try:
-		r = requests.post(url, json=payload, headers={"Authorization": f"token {key}:{secret}"}, timeout=45)
-		data = r.json()
+		data = requests.post(url, json=payload, headers=headers, timeout=timeout).json()
+		return data if data.get("ok") else {"ok": False, "error": data.get("error") or "The message was not sent."}
 	except Exception:
-		frappe.throw("Could not reach WhatsApp. The message was not sent. Please try again.")
-	if not data.get("ok"):
-		frappe.throw(data.get("error") or "The message was not sent.")
+		return {"ok": False, "error": "Could not reach WhatsApp. The message was not sent. Please try again."}
+
+
+def _gateway(payload, timeout=45, path="send"):
+	data = post_gateway(*_gateway_address(path), payload, timeout)
+	if not data["ok"]:
+		frappe.throw(data["error"])
 	return data
 
 
@@ -371,3 +380,50 @@ def get_party(party_type, party):
 			if doc.get(field):
 				rows.append([label, doc[field]])
 	return {"title": title, "rows": rows, "route": frappe.utils.get_url_to_form(party_type, party).replace(frappe.utils.get_url(), "")}
+
+
+def last_chats(employees, numbers=()):
+	"""{employee: {"linked": bool, "last": {last 10 digits: time}}} read from the members' own phones, dates only. Not callable
+	from outside: the calling code decides whose phones may be looked at."""
+	from whatsapp_erpnext.team_whatsapp import _local
+
+	users = {u: e for e, u in frappe.get_all("Employee", {"name": ["in", list(employees)], "status": "Active", "user_id": ["is", "set"]}, ["name", "user_id"], as_list=True)}
+	members = _gateway({"emails": list(users), "numbers": list(numbers)}, timeout=90, path="last_chats")["members"]
+	return {users[u]: {"linked": m["linked"], "last": {n: _local(at) for n, at in m["last"].items()}} for u, m in members.items() if u in users}
+
+
+def prepare_media(employee, number, media_url, media_type, caption, key):
+	"""Everything one picture or video message needs. It is sent with `post_gateway`, which does not touch the database, so
+	several numbers can send at the same moment. `key` makes WhatsApp drop a second try of the same message. Not callable from
+	outside: the calling code decides who may send, to whom and when."""
+	if media_type not in ("image", "video"):
+		frappe.throw("Only a picture or a video can be sent.")
+	emp = frappe.db.get_value("Employee", {"name": employee, "status": "Active"}, ["name", "employee_name", "user_id"], as_dict=True)
+	if not emp or not emp.user_id:
+		frappe.throw("This Employee cannot send.")
+	payload = {"member_email": emp.user_id, "chat_jid": f"{number}@s.whatsapp.net", "text": caption, "media_url": media_url, "media_type": media_type, "key": key}
+	return frappe._dict(emp=emp, number=number, payload=payload, request=(*_gateway_address("send"), payload, 150))
+
+
+def store_media(job, answer, contact=None, link_to=None, link_name=None):
+	"""Keeps a sent picture or video with the conversation of a Customer or Lead. Returns the message id."""
+	p, emp, mid = job.payload, job.emp, (answer.get("message_id") or "")[:140]
+	if link_to and not frappe.db.exists("WhatsApp Message", {"message_id": mid, "wa_employee": emp.name}):
+		now = now_datetime()
+		# one shared file: without this row the sync would store a copy of the picture for every person
+		doc = frappe.get_doc({
+			"doctype": "WhatsApp Message", "source": SOURCE, "label": SENT_HERE, "type": "Outgoing", "message_type": "Manual", "status": "Sent",
+			"content_type": p["media_type"], "message_id": mid, "wa_employee": emp.name, "wa_employee_name": emp.employee_name, "chat_jid": p["chat_jid"],
+			"from": answer.get("own_number") or "", "to": job.number, "message": escape_html(p["text"]).replace("\n", "<br>"),
+			"message_datetime": now, "date": getdate(now), "contact": contact, "link_to": link_to, "link_name": link_name,
+		})
+		doc.flags.ignore_permissions = True
+		doc.flags.ignore_mandatory = True
+		try:
+			doc.insert()
+			# set afterwards: on insert Frappe would add a file record and a comment for every person
+			doc.db_set("attach", p["media_url"], update_modified=False)
+		except Exception:
+			# it is with the customer already, so a problem in storing it must not look like a failed message
+			frappe.log_error(title="WhatsApp picture sent but not stored")
+	return mid
