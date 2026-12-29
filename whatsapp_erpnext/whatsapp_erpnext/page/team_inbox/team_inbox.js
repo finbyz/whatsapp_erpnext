@@ -22,6 +22,8 @@
 		groups: (c) => c.kind === "group",
 	};
 	const ICON_SEARCH = '<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#5B6577" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>';
+	const SPEECH = window.SpeechRecognition || window.webkitSpeechRecognition;
+	const ICON_MIC = '<svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
 	const ICON_BACK = '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#12284C" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"></path></svg>';
 	const ICON_FILE = '<svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#1A4FB0" stroke-width="2" stroke-linejoin="round"><path d="M6 3h8l4 4v14H6z"></path><path d="M14 3v4h4"></path></svg>';
 
@@ -201,6 +203,16 @@
 			this.$root.on("input.twi", ".twi-compose", (e) => {
 				if (this.reply) this.drafts.set(this.reply.key, e.target.value);
 				this.syncReply();
+				this.drawSuggest();
+			});
+			this.$root.on("input.twi", ".twi-ask-in", (e) => {
+				if (!this.reply) return;
+				this.reply.ask = e.target.value;
+				this.reply.askTyping = !!e.target.value.trim();
+				this.drawSuggest();
+			});
+			this.$root.on("keydown.twi", ".twi-ask-in", (e) => {
+				if (e.key === "Enter") { e.preventDefault(); this.startSuggest(true, e.target.value); }
 			});
 			this.$root.on("keydown.twi", ".twi-compose", (e) => {
 				if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); this.sendReply(); }
@@ -378,6 +390,11 @@
 				this.sgHidden = !this.sgHidden;
 				try { localStorage.setItem("twi_sg_hidden", this.sgHidden ? "1" : ""); } catch (e) { /* private mode */ }
 				return this.drawSuggest();
+			}
+			if (name === "mic") return this.toggleMic();
+			if (name === "asksugg") {
+				const inp = this.el.reply.querySelector(".twi-ask-in");
+				return this.startSuggest(true, inp ? inp.value : "");
 			}
 			if (name === "usesugg" || name === "sendsugg") {
 				const r = this.reply;
@@ -745,6 +762,7 @@
 
 		drawReply() {
 			const r = this.reply;
+			if (this.rec) { try { this.rec.abort(); } catch (e) { /* already stopped */ } this.rec = null; }
 			if (!r.options.length) {
 				setHtml(this.el.reply, `<div class="twi-reply-note">You can read this chat, but a reply from this number is only for its owner.</div>`);
 				return;
@@ -753,6 +771,12 @@
 				? `<label>Send from <select class="twi-from" aria-label="Send from">${r.options.map((o) => `<option value="${esc(o.emp)}">${esc(o.me ? "My number" : o.name)} ··${esc(o.num)}${o.owner && !o.me ? " (this chat)" : ""}</option>`).join("")}</select></label>`
 				: "";
 			setHtml(this.el.reply, `
+				<div class="twi-ask" data-r2a>
+					<input type="text" class="twi-ask-in" maxlength="500" aria-label="Tell AI what to reply" placeholder="Tell AI what to reply, type or speak">
+					${SPEECH ? `<button type="button" class="twi-ask-mic" data-act="mic" data-val="" title="Speak the instruction" aria-label="Speak the instruction">${ICON_MIC}</button>` : ""}
+					<button type="button" class="twi-sg-more" data-act="asksugg" data-val="" data-r2b>Suggest</button>
+					<button type="button" class="twi-sg-more" data-act="togglesugg" data-val="">Hide</button>
+				</div>
 				<div class="twi-sugg" data-r2s></div>
 				<div class="twi-reply-from"><span class="twi-grow" data-r2="fromline"></span>${from}</div>
 				<div class="twi-reply-row">
@@ -776,12 +800,45 @@
 			else this.drawSuggest();
 		}
 
-		startSuggest(fresh) {
+		// Speak the instruction: the browser writes the words into the box, and the options come when the speaker stops.
+		toggleMic() {
+			const r = this.reply, inp = this.el.reply.querySelector(".twi-ask-in"), btn = this.el.reply.querySelector(".twi-ask-mic");
+			const err = this.el.reply.querySelector(".twi-reply-err");
+			if (!SPEECH || !r || !inp) return;
+			if (this.rec) return this.rec.stop();
+			const rec = this.rec = new SPEECH();
+			rec.lang = "en-IN"; rec.interimResults = true; rec.continuous = false;
+			const base = inp.value.trim() ? inp.value.trim() + " " : "";
+			let failed = "";
+			if (err) err.textContent = "";
+			rec.onresult = (e) => {
+				let t = "";
+				for (let i = 0; i < e.results.length; i++) t += e.results[i][0].transcript;
+				inp.value = (base + t).slice(0, 500);
+				r.ask = inp.value; r.askTyping = true;
+				this.drawSuggest();
+			};
+			rec.onerror = (e) => {
+				failed = e.error === "not-allowed" || e.error === "service-not-allowed" ? "Allow the microphone for this site to speak the instruction."
+					: e.error === "no-speech" || e.error === "aborted" ? " " : "Voice typing does not work in this browser. Type the instruction, or open this page in Chrome or Edge.";
+			};
+			rec.onend = () => {
+				if (this.rec === rec) this.rec = null;
+				if (btn) btn.classList.remove("twi-on");
+				if (this.reply !== r) return;
+				if (failed.trim() && err) err.textContent = failed;
+				if (!failed && inp.value.trim()) this.startSuggest(true, inp.value);
+			};
+			try { rec.start(); if (btn) btn.classList.add("twi-on"); } catch (e) { this.rec = null; }
+		}
+
+		startSuggest(fresh, instruction) {
 			const r = this.reply;
 			if (!r || !r.key || !r.options || !r.options.length || (r.sg && r.sg.state === "loading")) return;
 			const sg = r.sg = { state: "loading", items: [], error: "" };
+			r.askTyping = false;
 			this.drawSuggest();
-			frappe.call({ method: AI, type: "POST", args: { chat_id: r.key, as_employee: r.as, refresh: fresh ? 1 : 0 } }).then((res) => {
+			frappe.call({ method: AI, type: "POST", args: { chat_id: r.key, as_employee: r.as, refresh: fresh ? 1 : 0, instruction: String(instruction || "").trim() } }).then((res) => {
 				if (this.reply !== r || r.sg !== sg) return;
 				const m = (res && res.message) || {};
 				if (m.available === false) { r.aiOff = true; r.sg = null; return this.drawSuggest(); }
@@ -805,16 +862,23 @@
 			const box = this.el.reply.querySelector("[data-r2s]");
 			if (!r || !box) return;
 			const sg = r.sg;
+			// The instruction row stays; the options fold away while the user writes or speaks, and come back when the boxes are empty.
+			const ask = this.el.reply.querySelector("[data-r2a]"), ta = this.el.reply.querySelector(".twi-compose");
+			const inp = ask && ask.querySelector(".twi-ask-in");
+			if (ask) ask.classList.toggle("twi-ask-on", !!sg && !this.sgHidden);
+			if (inp && !inp.value.trim()) r.askTyping = false;
+			const typing = !!(ta && ta.value.trim()) || !!r.askTyping;
+			const go = ask && ask.querySelector("[data-r2b]");
+			if (go) go.textContent = inp && inp.value.trim() ? "Suggest" : sg && sg.state === "ready" && sg.items.length ? "Other options" : "Suggest";
 			let html = "";
 			if (!sg) html = "";
-			else if (sg.state === "idle") html = `<button type="button" class="twi-sg-more" data-act="suggest" data-val="">Suggest replies</button>`;
+			else if (this.sgHidden) html = `<div class="twi-sg-head"><span>AI suggestions are hidden</span><button type="button" class="twi-sg-more" data-act="togglesugg" data-val="">Show</button></div>`;
+			else if (sg.state === "idle") html = "";
 			else if (sg.state === "loading") html = `<span class="twi-sg-note">Writing reply options...</span>`;
 			else if (!sg.items.length) html = `<span class="twi-sg-note">${esc(sg.error || "No suggestion for this chat.")}</span><button type="button" class="twi-sg-more" data-act="moresugg" data-val="">Try again</button>`;
-			else if (this.sgHidden) {
-				html = `<div class="twi-sg-head"><span>${sg.items.length} suggested replies ready</span><button type="button" class="twi-sg-more" data-act="togglesugg" data-val="">Show</button></div>`;
-			} else {
-				html = `<div class="twi-sg-head"><span>Suggested replies · click to edit, or send as it is</span><button type="button" class="twi-sg-more" data-act="moresugg" data-val="">Other options</button><button type="button" class="twi-sg-more" data-act="togglesugg" data-val="">Hide</button></div>
-					<div class="twi-sg-list">${sg.items.map((t, i) => `<div class="twi-sg">
+			else if (typing) html = "";
+			else {
+				html = `<div class="twi-sg-list">${sg.items.map((t, i) => `<div class="twi-sg">
 						<button type="button" class="twi-sg-text" data-act="usesugg" data-val="${i}" title="${esc(t)}"><span>${esc(t)}</span></button>
 						<button type="button" class="twi-sg-send" data-act="sendsugg" data-val="${i}" title="Send this reply now">Send</button>
 					</div>`).join("")}</div>`;

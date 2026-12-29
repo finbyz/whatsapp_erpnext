@@ -149,6 +149,15 @@
 .twi-root .twi-file { display: flex; gap: 6px; align-items: center; background: #fff; border: 1px solid #C5CEDB; border-radius: 8px; padding: 6px 10px; margin: 3px 0; font-size: 13px; font-weight: 600; }
 .twi-root .twi-file svg { flex: none; }
 .twi-root .twi-reply { flex: none; max-height: 52%; overflow-y: auto; container: twireply / inline-size; background: #fff; border-top: 1px solid #DDE3EC; padding: 8px 16px 10px; display: flex; flex-direction: column; gap: 6px; }
+.twi-root .twi-ask { display: none; gap: 6px; align-items: center; }
+.twi-root .twi-ask.twi-ask-on { display: flex; }
+.twi-root .twi-ask-in { flex: 1; min-width: 0; height: 30px; box-sizing: border-box; border: 1px solid #C5CEDB; border-radius: 999px; padding: 2px 12px; font: inherit; font-size: 12.5px; color: #12284C; background: #F7F9FC; }
+.twi-root .twi-ask-in:focus-visible { outline: 2px solid #1F6FEB; outline-offset: 1px; background: #fff; }
+.twi-root .twi-ask-mic { flex: none; width: 30px; height: 30px; border-radius: 50%; border: 1px solid #C5CEDB; background: #fff; color: #12284C; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; padding: 0; }
+.twi-root .twi-ask-mic:hover { background: #F2F5FA; }
+.twi-root .twi-ask-mic.twi-on { background: #B42318; border-color: #B42318; color: #fff; animation: twi-pulse 1.2s ease-in-out infinite; }
+@keyframes twi-pulse { 50% { box-shadow: 0 0 0 5px rgba(180, 35, 24, .18); } }
+@media (prefers-reduced-motion: reduce) { .twi-root .twi-ask-mic.twi-on { animation: none; } }
 .twi-root .twi-sugg { display: none; flex-direction: column; gap: 6px; align-items: flex-start; }
 .twi-root .twi-sugg.twi-sugg-on { display: flex; }
 .twi-root .twi-sg-head { display: flex; align-items: center; gap: 10px; width: 100%; font-size: 12px; color: #5B6577; }
