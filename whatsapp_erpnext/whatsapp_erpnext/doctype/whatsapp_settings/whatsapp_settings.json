@@ -19,7 +19,8 @@
   "comment_for",
   "team_whatsapp_section",
   "show_team_whatsapp_chats",
-  "team_whatsapp_url"
+  "team_whatsapp_url",
+  "claude_uses_team_whatsapp"
  ],
  "fields": [
   {
@@ -95,12 +96,20 @@
    "fieldtype": "Data",
    "label": "Team WhatsApp Address",
    "mandatory_depends_on": "eval:doc.show_team_whatsapp_chats"
+  },
+  {
+   "default": "0",
+   "depends_on": "eval:doc.show_team_whatsapp_chats && doc.team_whatsapp_url",
+   "description": "When on, Claude reads and sends WhatsApp through Team WhatsApp, with the rights the user has there. When off, it works as before. Only a System Manager can change it.",
+   "fieldname": "claude_uses_team_whatsapp",
+   "fieldtype": "Check",
+   "label": "Claude uses Team WhatsApp"
   }
  ],
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-30 12:00:00.000000",
+ "modified": "2026-12-30 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "WhatsApp ERPNext",
  "name": "WhatsApp Settings",

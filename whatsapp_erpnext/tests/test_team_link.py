@@ -6,6 +6,7 @@ import datetime
 import hashlib
 import importlib.util
 import pathlib
+import re
 import sys
 import types
 import unittest
@@ -84,14 +85,15 @@ class Base(unittest.TestCase):
 			raise exc(msg)
 
 		def whitelist(**opts):
-			return lambda fn: self.whitelisted.setdefault(fn.__name__, opts) and fn
+			return lambda fn: (self.whitelisted.setdefault(fn.__name__, opts), fn)[1]
 
 		def rate_limit(**opts):
 			return lambda fn: self.limits.append((fn.__name__, opts)) or fn
 
 		f.throw, f.whitelist = throw, whitelist
 		utils = types.SimpleNamespace(cint=lambda v: int(v or 0), get_url=lambda: "https://erp.example.com",
-									  escape_html=str, get_datetime=str, getdate=str)
+									  escape_html=str, get_datetime=str, getdate=str,
+									  strip_html=lambda s: re.sub(r"<[^>]*>", "", s))
 		self.requests = types.SimpleNamespace(RequestException=RequestException, request=self.product)
 		self.fakes = {"frappe": f, "frappe.utils": utils, "requests": self.requests,
 					  "frappe.rate_limiter": types.SimpleNamespace(rate_limit=rate_limit)}
@@ -342,13 +344,15 @@ class TestSettings(Base):
 	def save(self, new, old=None, roles=("WhatsApp Manager",)):
 		self.frappe.get_roles = lambda: list(roles)
 		pkg = types.ModuleType("whatsapp_erpnext")
-		document = types.SimpleNamespace(Document=object)
+		document = types.SimpleNamespace(Document=type("Document", (), {"get": lambda self, key: getattr(self, key, None)}))
 		mod = load("settings_under_test", "whatsapp_erpnext/doctype/whatsapp_settings/whatsapp_settings.py", {
 			**self.fakes, "frappe.model": types.ModuleType("frappe.model"), "frappe.model.document": document,
 			"whatsapp_erpnext": pkg, "whatsapp_erpnext.team_link": self.link})
 		doc = mod.WhatsAppSettings()
 		doc.show_team_whatsapp_chats = new.get("show_team_whatsapp_chats")
 		doc.team_whatsapp_url = new.get("team_whatsapp_url")
+		if "claude_uses_team_whatsapp" in new:  # before the migrate the field is not there at all
+			doc.claude_uses_team_whatsapp = new["claude_uses_team_whatsapp"]
 		doc.get_doc_before_save = lambda: old
 		doc.validate()
 		return doc
@@ -364,6 +368,18 @@ class TestSettings(Base):
 		on = {"show_team_whatsapp_chats": 1, "team_whatsapp_url": PRODUCT}
 		self.save(on, on)
 		self.save({"show_team_whatsapp_chats": 0, "team_whatsapp_url": ""}, {"show_team_whatsapp_chats": None})
+
+	def test_claude_switch(self):
+		on = {"show_team_whatsapp_chats": 1, "team_whatsapp_url": PRODUCT}
+		claude = {**on, "claude_uses_team_whatsapp": 1}
+		for new, old in ((claude, on), (on, claude), ({**on, "claude_uses_team_whatsapp": 0}, claude)):
+			with self.assertRaises(PermissionError_):
+				self.save(new, old)
+		self.save(claude, claude)
+		self.save({**on, "claude_uses_team_whatsapp": 0}, on)
+		self.assertEqual(self.save(claude, on, ["System Manager"]).claude_uses_team_whatsapp, 1)
+		off = self.save({**claude, "show_team_whatsapp_chats": 0}, claude, ["System Manager"])
+		self.assertEqual(off.claude_uses_team_whatsapp, 0)
 
 	def test_address_is_needed_and_https(self):
 		for bad in ({"show_team_whatsapp_chats": 1}, {"team_whatsapp_url": "http://wa.example.com"}):

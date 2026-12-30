@@ -10,6 +10,9 @@ Typical use:
   whatsapp_read_chat(chat_id)                     read it before answering
   whatsapp_send_message(chat_id, text, from_account="name")   send, from my number or a reportee's
   whatsapp_send_new_chat(to, text)                first message to an Employee or Contact with no chat yet
+
+With "Claude uses Team WhatsApp" on in WhatsApp Settings, each method passes the question on to the Team WhatsApp product
+for the signed-in user and returns its answer (team_link.assistant). Chat ids of the two are not the same.
 """
 
 from html import unescape
@@ -18,6 +21,7 @@ import frappe
 from frappe.utils import cint, now_datetime, strip_html, time_diff_in_seconds
 
 from whatsapp_erpnext import team_inbox as ti
+from whatsapp_erpnext import team_link
 
 FIND_LIMIT = 15
 
@@ -78,6 +82,8 @@ def whatsapp_accounts():
 	"""WhatsApp numbers the user may read and send from on this site: their own and those of the members below
 	them in Reports To. `linked` false means that member has not linked WhatsApp yet, so nothing can go from it.
 	Pass `account` (or the name) as `account` / `from_account` to the other whatsapp_ methods."""
+	if team_link.claude_uses_product():
+		return team_link.assistant("accounts")
 	inbox = ti.get_inbox(days=ti.MAX_DAYS)
 	chats = inbox["chats"]
 	return {"me": inbox["me"], "accounts": [
@@ -93,6 +99,8 @@ def whatsapp_pending_replies(account=None, days=7):
 	first. Same list as "Needs reply" on the Team WhatsApp page. `account`: only one member (employee id, name or the
 	last 4 digits of the number; "me" for the user's own). `days`: how far back to look, default 7, at most 90.
 	A closing "ok" or "thank you" after our reply is not counted as waiting."""
+	if team_link.claude_uses_product():
+		return team_link.assistant("pending_replies", account=account, days=max(1, min(cint(days) or 7, ti.MAX_DAYS)))
 	inbox = ti.get_inbox(days=cint(days) or 7)
 	people, now = _people(inbox), inbox["now"]
 	chats = [c for c in inbox["chats"] if c["needs"]]
@@ -117,6 +125,8 @@ def whatsapp_find_chat(query, account=None, days=90):
 	"""Find WhatsApp chats by customer, lead, supplier, person, group or project name, or by phone number digits,
 	among the chats the user may see. Returns up to 15, newest first, each with the `chat_id` to read or send on.
 	`account`: only the chats on one member's number."""
+	if team_link.claude_uses_product():
+		return team_link.assistant("find_chat", query=query, account=account)
 	q = (query or "").strip().lower()
 	if len(q) < 2:
 		frappe.throw("Give at least 2 letters or digits to search for.")
@@ -135,6 +145,10 @@ def whatsapp_find_chat(query, account=None, days=90):
 def whatsapp_read_chat(chat_id, limit=30, before=None):
 	"""The last messages of one chat, oldest first, as plain text, with whose number a reply can go from.
 	`chat_id` comes from whatsapp_pending_replies or whatsapp_find_chat. `limit` up to 100. `before`: a date-time, to read older."""
+	if team_link.claude_uses_product():
+		if before:  # said, not left out: the newest messages would look like older ones
+			frappe.throw("Team WhatsApp cannot read from a date here. Ask again without `before`, with a `limit` of up to 100.")
+		return team_link.assistant("read_chat", chat_id=chat_id, limit=max(1, min(cint(limit) or 30, 100)))
 	data = ti.get_thread(chat_id=chat_id, limit=max(1, min(cint(limit) or 30, 100)), before=before)
 	senders, _ = ti._senders(chat_id, ti._scope())
 	out = []
@@ -157,6 +171,8 @@ def whatsapp_send_message(chat_id, text, from_account=None):
 	the user's own number or a member's below them; in a group only someone who is in the group. Left empty, a 1:1
 	chat continues on the number the chat is on and a group uses the user's own number. A 1:1 message from a number
 	other than the chat's own starts a separate chat for the customer. ERP records who sent it."""
+	if team_link.claude_uses_product():
+		return team_link.assistant("send_message", chat_id=chat_id, text=text, from_account=from_account)
 	senders, _ = ti._senders(chat_id, ti._scope())
 	if not senders:
 		frappe.throw("You cannot send on this chat.", frappe.PermissionError)
@@ -218,6 +234,8 @@ def whatsapp_send_new_chat(to, text, from_account=None):
 	no ERP record is refused. `from_account`: whose number it goes from, the user's own when empty, or a member's
 	below them (employee id, name or last 4 digits). It really goes out, so show the user the text, the person and
 	the sending number and get their yes first. If a chat already exists on that number, the message continues it."""
+	if team_link.claude_uses_product():
+		return team_link.assistant("send_new_chat", to=to, text=text, from_account=from_account)
 	text = (text or "").strip()
 	if not text or len(text) > ti.MAX_CHARS:
 		frappe.throw(f"Write a message of up to {ti.MAX_CHARS} characters.")

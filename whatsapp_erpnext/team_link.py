@@ -5,6 +5,7 @@
 # The product decides from its own employee tree what the user may see. ERPNext checks read permission on the record
 # first, and always names the signed-in user itself, never a user taken from the request.
 # On / off and the product address: WhatsApp Settings. Off, or before the new fields are migrated: everything is as before.
+# With "Claude uses Team WhatsApp" on as well, the methods Claude calls (team_assistant.py) are answered by the product too.
 
 import hashlib
 import hmac
@@ -15,23 +16,34 @@ from urllib.parse import urlsplit
 import frappe
 import requests
 from frappe.rate_limiter import rate_limit
-from frappe.utils import cint, get_url
+from frappe.utils import cint, get_url, strip_html
 
 PARTY_DOCTYPES = ("Customer", "Lead", "Supplier", "Job Applicant")
 SETTINGS = "WhatsApp Settings"
 TIMEOUT = 8
+SEND_TIMEOUT = 45  # a send waits for WhatsApp itself, the same time as on the old way
 PAGE = 50
 NONCE_SECONDS = 60
 PAUSE_SECONDS = 30  # after the product did not answer, forms do not wait for it again for this long
 UNAVAILABLE = "Team WhatsApp is not answering right now. Please try again in a minute."
 NOT_ON = "Chats from Team WhatsApp are not switched on."
+NOT_REACHABLE = "Team WhatsApp is not reachable, try again in a minute."
+NOT_SENT = "Team WhatsApp is not reachable. The message was not sent, try again in a minute."
+MAYBE_SENT = "Team WhatsApp did not confirm the message. It may have been sent, so do not send it again before checking the chat in a minute."
+CLAUDE_OFF = "Claude through ERPNext is switched off in Team WhatsApp."
+UNKNOWN_USER = "Team WhatsApp does not know this user, or the user has no right to this."
+SIGN_IN = "Please sign in to use WhatsApp."
+SEND_TOOLS = ("send_message", "send_new_chat")
 UTC_TIME = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{1,6})?Z")
 MESSAGE_TEXT = ("id", "at", "direction", "text", "type", "member", "sender", "chat")
 
 
 class Unavailable(Exception):
 	"""The product gave no usable answer. The text is only for our own log: no token, no user, no record name.
-	down: the product itself has a problem, so the other forms need not try either for a moment."""
+	down: the product itself has a problem, so the other forms need not try either for a moment.
+	asked: the question itself had left when it went wrong (not only the hello before it), so it may have been carried out."""
+
+	asked = False
 
 	def __init__(self, text, down=True):
 		super().__init__(text)
@@ -55,6 +67,11 @@ def product_address():
 	"""The product address when the switch is on, else ''."""
 	settings = frappe.get_cached_doc(SETTINGS)
 	return clean_address(settings.get("team_whatsapp_url")) if cint(settings.get("show_team_whatsapp_chats")) else ""
+
+
+def claude_uses_product():
+	"""Both switches are on and the address is set."""
+	return bool(cint(frappe.get_cached_doc(SETTINGS).get("claude_uses_team_whatsapp")) and product_address())
 
 
 def is_live(doctype):
@@ -111,10 +128,10 @@ def _hello(base):
 
 
 # ------------------------------------------------------------------ client
-def _request(method, url, **kwargs):
+def _request(method, url, timeout=TIMEOUT, **kwargs):
 	"""(status, answer as a dict). A redirect is not followed: it would carry the token to another address."""
 	try:
-		r = requests.request(method, url, timeout=TIMEOUT, allow_redirects=False, **kwargs)
+		r = requests.request(method, url, timeout=timeout, allow_redirects=False, **kwargs)
 	except requests.RequestException as e:
 		raise Unavailable(type(e).__name__) from None
 	try:
@@ -124,20 +141,41 @@ def _request(method, url, **kwargs):
 	return r.status_code, data if isinstance(data, dict) else {}
 
 
-def _read(base, path, body):
-	"""POST with a JSON body, so the user and the record name are in no address and no access log."""
+def _post(base, path, body, timeout=TIMEOUT):
+	"""(status, answer) of a POST with a JSON body, so the user and the record name are in no address and no access log.
+	Only a 401 is tried again, once, with a new token: the product did nothing with that question."""
 	url, key = f"{base}/api/erplink/{path}", _token_key(base)
 	token = frappe.cache.get_value(key, expires=True)
 	for last_try in (False, True):
 		token = token or _hello(base)
-		status, data = _request("POST", url, json=body, headers={"Authorization": f"Bearer {token}"})
+		try:
+			status, data = _request("POST", url, timeout, json=body, headers={"Authorization": f"Bearer {token}"})
+		except Unavailable as e:
+			e.asked = True
+			raise
 		if status != 401 or last_try:
 			break
 		frappe.cache.delete_value(key)
 		token = None
+	return status, data
+
+
+def _read(base, path, body):
+	status, data = _post(base, path, body)
 	if status != 200 or not isinstance(data.get("linked"), bool):
 		raise Unavailable(f"{path} answered {status}", down=status == 401 or status >= 500)
 	return data
+
+
+def _pause_key(base):
+	return f"team_link_pause:{_hash(base)[:24]}"
+
+
+def _went_wrong(base, e):
+	"""Pause when the product is down, and one line in our log."""
+	if e.down:
+		frappe.cache.set_value(_pause_key(base), 1, expires_in_sec=PAUSE_SECONDS)
+	frappe.logger("team_link").warning(f"Team WhatsApp: {e}")
 
 
 def _ask(path, doctype, name, **params):
@@ -149,15 +187,12 @@ def _ask(path, doctype, name, **params):
 	base = product_address()
 	if not base:
 		return {"available": False, "message": NOT_ON}
-	pause = f"team_link_pause:{_hash(base)[:24]}"
-	if frappe.cache.get_value(pause, expires=True):
+	if frappe.cache.get_value(_pause_key(base), expires=True):
 		return {"available": False, "message": UNAVAILABLE}
 	try:
 		data = _read(base, path, {"doctype": doctype, "name": str(name), "user": frappe.session.user, **params})
 	except Unavailable as e:
-		if e.down:
-			frappe.cache.set_value(pause, 1, expires_in_sec=PAUSE_SECONDS)
-		frappe.logger("team_link").warning(f"Team WhatsApp: {e}")
+		_went_wrong(base, e)
 		return {"available": False, "message": UNAVAILABLE}
 	return {**data, "available": True, "base": base}
 
@@ -198,6 +233,41 @@ def party_summary(doctype, name):
 		return {"available": True, "linked": False}
 	return {"available": True, "linked": True, "count": cint(data.get("count")), "last_at": data.get("last_at"),
 			"waiting": data.get("waiting") is True}
+
+
+# ------------------------------------------------------------------ Claude
+def assistant(tool, **args):
+	"""The product's answer to one of Claude's questions, as it is, for the signed-in user. Not whitelisted: only the
+	methods in team_assistant.py call it. An argument that is None or empty is left out. Every problem is a short
+	message that Claude can show. A send that may have gone out is never tried again, the message says so."""
+	if not frappe.session.user or frappe.session.user == "Guest":
+		frappe.throw(SIGN_IN, frappe.PermissionError)
+	base, sends = product_address(), tool in SEND_TOOLS
+	if not base:
+		frappe.throw(NOT_ON)
+	if frappe.cache.get_value(_pause_key(base), expires=True):
+		frappe.throw(NOT_SENT if sends else NOT_REACHABLE)
+	body = {"user": frappe.session.user, "args": {k: v for k, v in args.items() if v not in (None, "")}}
+	try:
+		status, data = _post(base, f"assistant/{tool}", body, SEND_TIMEOUT if sends else TIMEOUT)
+		if status == 200 and data:
+			return data
+		if status in (200, 401) or not 400 <= status < 500:
+			# a 5xx with the product's own words (WhatsApp did not answer it) does not mean that the product is down
+			e = Unavailable(f"assistant/{tool} answered {status}", down=status == 401 or (status >= 500 and not data.get("error")))
+			e.asked = status != 401
+			raise e
+	except Unavailable as e:
+		_went_wrong(base, e)
+		frappe.throw(NOT_REACHABLE if not sends else MAYBE_SENT if e.asked else NOT_SENT)
+	if status == 404:
+		frappe.throw(CLAUDE_OFF)
+	# a refusal in the product's own words, like "More than one account matches", so Claude knows what to ask
+	said = data.get("error")
+	said = strip_html(said).strip()[:1000] if isinstance(said, str) else ""
+	if status == 403:
+		frappe.throw(said or UNKNOWN_USER, frappe.PermissionError)
+	frappe.throw(said or f"Team WhatsApp did not accept this ({status}).")
 
 
 # ------------------------------------------------------------------ timeline

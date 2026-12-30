@@ -29,6 +29,8 @@ Built and maintained by [FinByz Tech Pvt Ltd](https://finbyz.tech). Licence: GNU
   document it belongs to, so the timeline shows the WhatsApp conversation. Choose Incoming, Outgoing or Both.
 - **Live chats from Team WhatsApp (optional).** With "Show chats from Team WhatsApp" on in WhatsApp Settings, Customer,
   Lead, Supplier and Job Applicant show the party's chats live from your Team WhatsApp, above the stored messages. Nothing of it is stored in ERPNext.
+- **Claude through Team WhatsApp (optional).** With "Claude uses Team WhatsApp" on as well, Claude reads and sends WhatsApp
+  through your Team WhatsApp, with the rights the signed-in user has there.
 - **WhatsApp Manager role** for the people who manage settings and templates.
 
 ## Requirements
