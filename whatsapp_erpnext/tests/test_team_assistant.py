@@ -12,8 +12,9 @@ from whatsapp_erpnext.tests.test_team_link import PRODUCT, USER, PermissionError
 READS = {
 	"accounts": ("whatsapp_accounts", {}, {}),
 	"pending_replies": ("whatsapp_pending_replies", {"account": "me", "days": "14"}, {"account": "me", "days": 14}),
-	"find_chat": ("whatsapp_find_chat", {"query": "Test Party", "account": 7}, {"query": "Test Party", "account": 7}),
-	"read_chat": ("whatsapp_read_chat", {"chat_id": "d|7|x", "limit": "20"}, {"chat_id": "d|7|x", "limit": 20}),
+	"find_chat": ("whatsapp_find_chat", {"query": "Test Party", "account": 7, "days": "30"}, {"query": "Test Party", "account": 7, "days": 30}),
+	"read_chat": ("whatsapp_read_chat", {"chat_id": "d|7|x", "limit": "20", "before": " 2026-12-01 ", "before_id": "12"},
+				  {"chat_id": "d|7|x", "limit": 20, "before": "2026-12-01", "before_id": 12}),
 }
 SENDS = {
 	"send_message": ("whatsapp_send_message", {"chat_id": "d|7|x", "text": "secret words", "from_account": "Asha"},
@@ -84,7 +85,7 @@ class TestForward(Base):
 		self.claude.whatsapp_send_message("d|7|x", "hi")
 		self.claude.whatsapp_send_new_chat("Ravi", "hi")
 		self.assertEqual([kw["json"]["args"] for _, kw in self.asked()], [
-			{"days": 7}, {"query": "Test Party"}, {"chat_id": "d|7|x", "limit": 30}, {"chat_id": "d|7|x", "text": "hi"},
+			{"days": 7}, {"query": "Test Party", "days": 90}, {"chat_id": "d|7|x", "limit": 30}, {"chat_id": "d|7|x", "text": "hi"},
 			{"to": "Ravi", "text": "hi"}])
 
 	def test_no_user_from_an_argument(self):
@@ -93,10 +94,24 @@ class TestForward(Base):
 				getattr(self.claude, name)(**given, user="boss@example.com")
 		self.assertEqual(self.calls, [])
 
-	def test_before_is_refused_not_ignored(self):
-		with self.assertRaises(Thrown):
-			self.claude.whatsapp_read_chat("d|7|x", before="2026-12-01")
+	def test_older_messages(self):
+		for given, args in (({"before": "2026-12-01T10:00:00Z"}, {"before": "2026-12-01T10:00:00Z"}), ({"before_id": 12}, {"before_id": 12}),
+							({"before": self.frappe.utils.now_datetime()}, {"before": "2026-12-30 10:00:00"}), ({"before": "", "before_id": ""}, {})):
+			self.calls.clear()
+			self.claude.whatsapp_read_chat("d|7|x", **given)
+			self.assertEqual(self.asked()[0][1]["json"]["args"], {"chat_id": "d|7|x", "limit": 30, **args})
+
+	def test_a_wrong_before_id_is_refused_not_ignored(self):
+		for bad in ("abc", "12x", 0, "0", -5, 1.5, True, [12], "9" * 40):
+			with self.assertRaises(Thrown):
+				self.claude.whatsapp_read_chat("d|7|x", before_id=bad)
 		self.assertEqual(self.calls, [])
+
+	def test_days_of_find_chat_stay_within_1_and_90(self):
+		for days, sent in ((1, 1), (90, 90), (500, 90), (-3, 1), (0, 90), (None, 90)):
+			self.calls.clear()
+			self.claude.whatsapp_find_chat("Test Party", days=days)
+			self.assertEqual(self.asked()[0][1]["json"]["args"]["days"], sent)
 
 	def test_guest(self):
 		for user in ("Guest", None):
@@ -172,6 +187,20 @@ class TestProblems(Base):
 		self.fail = down
 		self.assertEqual(self.refused("send_message"), self.link.NOT_SENT)
 		self.assertEqual(self.asked(), [])
+
+	def test_a_hello_that_is_refused_is_not_called_unreachable(self):
+		"""Both switches off there: the token has ended (401) and the new hello gets a 404."""
+		self.ask("accounts")
+		self.calls.clear()
+		self.valid, self.fail = set(), lambda method, url: answer(404 if url.endswith("/hello") else 401, {"error": "x"})
+		self.assertEqual(self.refused("accounts"), self.link.NOT_ACCEPTED)
+		self.assertEqual((self.count("/hello"), len(self.asked())), (1, 1))
+		self.assertEqual(self.refused("find_chat"), self.link.NOT_ACCEPTED)  # in the pause too
+		self.assertEqual(self.refused("send_message"), self.link.NOT_ACCEPTED + " The message was not sent.")
+		self.assertEqual(self.link.party_thread("Customer", "Test Party")["message"], self.link.UNAVAILABLE)
+		self.assertEqual(self.count("/hello"), 1)
+		self.frappe.cache.now = 31
+		self.assertEqual(self.refused("send_message"), self.link.NOT_ACCEPTED + " The message was not sent.")
 
 	def test_whatsapp_not_answering_the_product_is_no_pause(self):
 		self.after_hello(answer(502, {"error": "Could not reach WhatsApp."}))

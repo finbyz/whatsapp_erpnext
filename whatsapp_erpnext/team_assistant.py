@@ -15,6 +15,7 @@ With "Claude uses Team WhatsApp" on in WhatsApp Settings, each method passes the
 for the signed-in user and returns its answer (team_link.assistant). Chat ids of the two are not the same.
 """
 
+import re
 from html import unescape
 
 import frappe
@@ -126,7 +127,7 @@ def whatsapp_find_chat(query, account=None, days=90):
 	among the chats the user may see. Returns up to 15, newest first, each with the `chat_id` to read or send on.
 	`account`: only the chats on one member's number."""
 	if team_link.claude_uses_product():
-		return team_link.assistant("find_chat", query=query, account=account)
+		return team_link.assistant("find_chat", query=query, account=account, days=max(1, min(cint(days) or ti.MAX_DAYS, ti.MAX_DAYS)))
 	q = (query or "").strip().lower()
 	if len(q) < 2:
 		frappe.throw("Give at least 2 letters or digits to search for.")
@@ -142,13 +143,17 @@ def whatsapp_find_chat(query, account=None, days=90):
 
 
 @frappe.whitelist()
-def whatsapp_read_chat(chat_id, limit=30, before=None):
+def whatsapp_read_chat(chat_id, limit=30, before=None, before_id=None):
 	"""The last messages of one chat, oldest first, as plain text, with whose number a reply can go from.
-	`chat_id` comes from whatsapp_pending_replies or whatsapp_find_chat. `limit` up to 100. `before`: a date-time, to read older."""
+	`chat_id` comes from whatsapp_pending_replies or whatsapp_find_chat. `limit` up to 100. `before`: a date-time, to read older.
+	`before_id`: only when the last answer gave a `before_id`: give it back to read older ones, it is exact and wins over `before`."""
 	if team_link.claude_uses_product():
-		if before:  # said, not left out: the newest messages would look like older ones
-			frappe.throw("Team WhatsApp cannot read from a date here. Ask again without `before`, with a `limit` of up to 100.")
-		return team_link.assistant("read_chat", chat_id=chat_id, limit=max(1, min(cint(limit) or 30, 100)))
+		if before_id not in (None, ""):
+			if not re.fullmatch(r"0*[1-9][0-9]{0,17}", str(before_id)):  # said, not left out: the newest messages would look like older ones
+				frappe.throw("`before_id` must be the whole number from the last answer.")
+			before_id = int(before_id)
+		return team_link.assistant("read_chat", chat_id=chat_id, limit=max(1, min(cint(limit) or 30, 100)),
+								   before=str(before).strip() if before else None, before_id=before_id)
 	data = ti.get_thread(chat_id=chat_id, limit=max(1, min(cint(limit) or 30, 100)), before=before)
 	senders, _ = ti._senders(chat_id, ti._scope())
 	out = []

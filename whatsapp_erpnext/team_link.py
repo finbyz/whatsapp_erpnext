@@ -30,6 +30,8 @@ NOT_ON = "Chats from Team WhatsApp are not switched on."
 NOT_REACHABLE = "Team WhatsApp is not reachable, try again in a minute."
 NOT_SENT = "Team WhatsApp is not reachable. The message was not sent, try again in a minute."
 MAYBE_SENT = "Team WhatsApp did not confirm the message. It may have been sent, so do not send it again before checking the chat in a minute."
+NOT_ACCEPTED = ("Team WhatsApp did not accept this ERPNext. Claude through ERPNext may be switched off there, or this ERPNext is not "
+				"connected there. Please ask the company owner, or try again in a minute.")
 CLAUDE_OFF = "Claude through ERPNext is switched off in Team WhatsApp."
 UNKNOWN_USER = "Team WhatsApp does not know this user, or the user has no right to this."
 SIGN_IN = "Please sign in to use WhatsApp."
@@ -44,6 +46,7 @@ class Unavailable(Exception):
 	asked: the question itself had left when it went wrong (not only the hello before it), so it may have been carried out."""
 
 	asked = False
+	refused = False  # the hello got a no: both switches are off there, this address is not known there, or too many hellos
 
 	def __init__(self, text, down=True):
 		super().__init__(text)
@@ -122,7 +125,9 @@ def _hello(base):
 		frappe.cache.delete_value(key)
 	token = data.get("token")
 	if status != 200 or not isinstance(token, str) or not token.startswith("twl_"):
-		raise Unavailable(f"hello answered {status}")
+		e = Unavailable(f"hello answered {status}")
+		e.refused = status == 404
+		raise e
 	frappe.cache.set_value(_token_key(base), token, expires_in_sec=max(cint(data.get("expires_in")) - 120, 30))
 	return token
 
@@ -174,7 +179,7 @@ def _pause_key(base):
 def _went_wrong(base, e):
 	"""Pause when the product is down, and one line in our log."""
 	if e.down:
-		frappe.cache.set_value(_pause_key(base), 1, expires_in_sec=PAUSE_SECONDS)
+		frappe.cache.set_value(_pause_key(base), "refused" if e.refused else 1, expires_in_sec=PAUSE_SECONDS)
 	frappe.logger("team_link").warning(f"Team WhatsApp: {e}")
 
 
@@ -236,6 +241,13 @@ def party_summary(doctype, name):
 
 
 # ------------------------------------------------------------------ Claude
+def _no_answer(sends, refused):
+	"""What Claude is told when the question never got to a tool."""
+	if refused:
+		return NOT_ACCEPTED + (" The message was not sent." if sends else "")
+	return NOT_SENT if sends else NOT_REACHABLE
+
+
 def assistant(tool, **args):
 	"""The product's answer to one of Claude's questions, as it is, for the signed-in user. Not whitelisted: only the
 	methods in team_assistant.py call it. An argument that is None or empty is left out. Every problem is a short
@@ -245,8 +257,8 @@ def assistant(tool, **args):
 	base, sends = product_address(), tool in SEND_TOOLS
 	if not base:
 		frappe.throw(NOT_ON)
-	if frappe.cache.get_value(_pause_key(base), expires=True):
-		frappe.throw(NOT_SENT if sends else NOT_REACHABLE)
+	if pause := frappe.cache.get_value(_pause_key(base), expires=True):
+		frappe.throw(_no_answer(sends, pause == "refused"))
 	body = {"user": frappe.session.user, "args": {k: v for k, v in args.items() if v not in (None, "")}}
 	try:
 		status, data = _post(base, f"assistant/{tool}", body, SEND_TIMEOUT if sends else TIMEOUT)
@@ -259,7 +271,7 @@ def assistant(tool, **args):
 			raise e
 	except Unavailable as e:
 		_went_wrong(base, e)
-		frappe.throw(NOT_REACHABLE if not sends else MAYBE_SENT if e.asked else NOT_SENT)
+		frappe.throw(MAYBE_SENT if sends and e.asked else _no_answer(sends, e.refused))
 	if status == 404:
 		frappe.throw(CLAUDE_OFF)
 	# a refusal in the product's own words, like "More than one account matches", so Claude knows what to ask
