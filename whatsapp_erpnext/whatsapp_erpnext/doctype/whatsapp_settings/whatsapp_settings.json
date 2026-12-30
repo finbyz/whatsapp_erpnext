@@ -16,7 +16,10 @@
   "webhook_verify_token",
   "comment_section",
   "create_comment_on_linked_doc",
-  "comment_for"
+  "comment_for",
+  "team_whatsapp_section",
+  "show_team_whatsapp_chats",
+  "team_whatsapp_url"
  ],
  "fields": [
   {
@@ -73,12 +76,31 @@
    "fieldtype": "Select",
    "label": "Comment For",
    "options": "Both\nIncoming\nOutgoing"
+  },
+  {
+   "fieldname": "team_whatsapp_section",
+   "fieldtype": "Section Break",
+   "label": "Team WhatsApp"
+  },
+  {
+   "default": "0",
+   "description": "When on, Customer, Lead, Supplier and Job Applicant show their chats live from Team WhatsApp instead of the messages stored here. Only a System Manager can change it.",
+   "fieldname": "show_team_whatsapp_chats",
+   "fieldtype": "Check",
+   "label": "Show chats from Team WhatsApp"
+  },
+  {
+   "description": "Address of your Team WhatsApp, for example https://team-whatsapp.example.com. Only a System Manager can change it.",
+   "fieldname": "team_whatsapp_url",
+   "fieldtype": "Data",
+   "label": "Team WhatsApp Address",
+   "mandatory_depends_on": "eval:doc.show_team_whatsapp_chats"
   }
  ],
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-18 12:00:00.000000",
+ "modified": "2026-12-30 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "WhatsApp ERPNext",
  "name": "WhatsApp Settings",

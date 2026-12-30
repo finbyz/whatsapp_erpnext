@@ -27,7 +27,10 @@ add_to_apps_screen = [
 finbyzai_prompts = ["whatsapp_erpnext.team_reply_ai.prompts"]
 finbyzai_functions = ["whatsapp_erpnext.team_reply_ai.functions"]
 
-app_include_js = "/assets/whatsapp_erpnext/js/timeline_lazy.js?v=16.4.1"
+app_include_js = [
+	"/assets/whatsapp_erpnext/js/timeline_lazy.js?v=16.4.1",
+	"/assets/whatsapp_erpnext/js/team_whatsapp_live.js?v=16.18.0",
+]
 
 # include js, css files in header of web template
 # web_include_css = "/assets/whatsapp_erpnext/css/whatsapp_erpnext.css"

@@ -27,6 +27,8 @@ Built and maintained by [FinByz Tech Pvt Ltd](https://finbyz.tech). Licence: GNU
   reply as free text. Meta accepts free-text replies only within 24 hours of the customer's last message.
 - **Comments on the linked document (optional).** When turned on, each message is also added as a comment on the
   document it belongs to, so the timeline shows the WhatsApp conversation. Choose Incoming, Outgoing or Both.
+- **Live chats from Team WhatsApp (optional).** With "Show chats from Team WhatsApp" on in WhatsApp Settings, Customer,
+  Lead, Supplier and Job Applicant show the party's chats live from your Team WhatsApp. Nothing is stored in ERPNext.
 - **WhatsApp Manager role** for the people who manage settings and templates.
 
 ## Requirements

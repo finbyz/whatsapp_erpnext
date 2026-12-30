@@ -660,7 +660,12 @@ def preview(name):
 
 
 def timeline(doctype, docname):
-	"""additional_timeline_content: one card per chat (member or group) per day, only rows the viewer may see."""
+	"""additional_timeline_content: one card per chat (member or group) per day, only rows the viewer may see.
+	With "Show chats from Team WhatsApp" on, the parties the product knows get one live card instead (team_link.py)."""
+	from whatsapp_erpnext import team_link
+
+	if team_link.is_live(doctype):
+		return team_link.timeline_card()
 	emps = chain_employees()
 	if emps is not None and not emps:
 		return []
