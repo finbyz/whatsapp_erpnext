@@ -268,12 +268,14 @@ class TestAccess(Base):
 		self.assertEqual(self.calls, [])
 
 	def test_user_is_always_the_session_user(self):
-		self.link.party_thread("Customer", "Test Party", before="2026-12-29T10:00:00Z")
+		self.link.party_thread("Customer", "Test Party", before="2026-12-29T10:00:00Z", before_id="m1")
 		self.link.party_summary("Customer", "Test Party")
-		asked = [kw["params"] for _, url, kw in self.calls if "/hello" not in url]
+		asked = [kw["json"] for _, url, kw in self.calls if "/hello" not in url]
 		self.assertEqual([p["user"] for p in asked], [USER, USER])
 		self.assertEqual(asked[0], {"doctype": "Customer", "name": "Test Party", "user": USER, "limit": 50,
-									"before": "2026-12-29T10:00:00Z"})
+									"before": "2026-12-29T10:00:00Z", "before_id": "m1"})
+		for method, url, kw in self.calls:
+			self.assertEqual((method, "?" in url, "params" in kw), ("POST", False, False))
 		with self.assertRaises(TypeError):
 			self.link.party_thread("Customer", "Test Party", user="boss@example.com")
 
@@ -281,6 +283,11 @@ class TestAccess(Base):
 		for bad in ("yesterday", "2026-12-29T10:00:00Z&user=boss@example.com", ["2026"]):
 			with self.assertRaises(Thrown):
 				self.link.party_thread("Customer", "Test Party", before=bad)
+		for args in ({"before_id": "m1"}, {"before": "2026-12-29T10:00:00Z", "before_id": ["m1"]},
+					 {"before": "2026-12-29T10:00:00Z", "before_id": "m" * 201}):
+			with self.assertRaises(Thrown):
+				self.link.party_thread("Customer", "Test Party", **args)
+		self.assertEqual(self.calls, [])
 
 
 class TestSwitch(Base):
@@ -306,14 +313,28 @@ class TestSwitch(Base):
 		tw.chain_employees = MagicMock(return_value=set())
 		with patch.dict(sys.modules, fakes):
 			for doctype in ("Customer", "Lead", "Supplier", "Job Applicant"):
-				self.assertIn("team-wa-live", tw.timeline(doctype, "x")[0]["content"])
-			tw.chain_employees.assert_not_called()
+				cards = tw.timeline(doctype, "x")
+				self.assertEqual(len(cards), 1)
+				self.assertIn("team-wa-live", cards[0]["content"])
+			tw.chain_employees.reset_mock()
 			for doctype in ("Prospect", "Contact", "Project"):
 				self.assertEqual(tw.timeline(doctype, "x"), [])
 			self.assertEqual(tw.chain_employees.call_count, 3)
 			self.settings = {}
 			self.assertEqual(tw.timeline("Customer", "x"), [])
 			self.assertEqual(tw.chain_employees.call_count, 4)
+			# the stored cards are the same with the switch on or off
+			tw.chain_employees.return_value = {"EMP-TEST"}
+			tw._member_condition, tw.escape_html = lambda emps: "1=1", str
+			row = MagicMock(wa_group=None, wa_employee="EMP-TEST", wa_employee_name="Asha", type="Incoming", contact="Ravi",
+							message="stored words", attach=None, date="2026-12-01")
+			self.frappe.db.sql.return_value = [row]
+			stored = tw.timeline("Customer", "x")
+			self.assertIn("stored words", stored[0]["content"])
+			self.settings = {"show_team_whatsapp_chats": 1, "team_whatsapp_url": PRODUCT}
+			both = tw.timeline("Customer", "x")
+			self.assertIn("team-wa-live", both[0]["content"])
+			self.assertEqual(repr(both[1:]), repr(stored))
 		self.assertEqual(self.calls, [])
 
 

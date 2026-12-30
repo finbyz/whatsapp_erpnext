@@ -1,5 +1,6 @@
 // Team WhatsApp, live (30 Dec 2026): fills the card that team_link.timeline_card puts on Customer, Lead, Supplier and
-// Job Applicant. Messages stay in this browser page only. Everything that comes from a message is set with .text().
+// Job Applicant. The stored cards stay as they are.
+// Messages stay in this browser page only. Everything that comes from a message is set with .text().
 (function () {
 	const KEEP_MS = 30000; // the form redraws its timeline often: do not ask the server again each time
 	const Base = window.frappe && frappe.ui && frappe.ui.BaseTimeline;
@@ -34,7 +35,7 @@
 		s.older = !!before;
 		draw(s);
 		const args = { doctype: s.doctype, name: s.name };
-		if (before) args.before = before;
+		if (before) Object.assign(args, { before: before.at, before_id: before.id });
 		const done = (answer) => {
 			s.loading = false;
 			if (before && !answer.linked) {
@@ -68,7 +69,7 @@
 	function draw(s, moved) {
 		const box = s.box.empty().removeClass("text-muted");
 		const a = s.answer;
-		const head = $("<div>").css({ fontWeight: 600, marginBottom: "4px" }).text("WhatsApp · Team WhatsApp ").appendTo(box);
+		const head = $("<div>").css({ fontWeight: 600, marginBottom: "4px" }).text(`${__("Live from Team WhatsApp")} `).appendTo(box);
 		if (!a) return box.append(line(__("Loading WhatsApp chats...")));
 		if (a.available && a.linked === false) {
 			return box.append(line(__("You do not have access to these chats in Team WhatsApp.")));
@@ -91,7 +92,7 @@
 
 		const list = $("<div class='team-wa-list'>").css({ maxHeight: "420px", overflowY: "auto" });
 		if (s.loading && s.older) list.append(line(__("Loading...")));
-		else if (s.more) list.append(button(__("Load older"), () => load(s, s.messages[0].at)));
+		else if (s.more) list.append(button(__("Load older"), () => load(s, s.messages[0])));
 		if (s.older_failed) list.append(line(s.older_failed));
 		let day = "";
 		s.messages.forEach((m) => {

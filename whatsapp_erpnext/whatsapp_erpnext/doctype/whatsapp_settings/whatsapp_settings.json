@@ -84,7 +84,7 @@
   },
   {
    "default": "0",
-   "description": "When on, Customer, Lead, Supplier and Job Applicant show their chats live from Team WhatsApp instead of the messages stored here. Only a System Manager can change it.",
+   "description": "When on, Customer, Lead, Supplier and Job Applicant show their chats live from Team WhatsApp, above the messages stored here. Only a System Manager can change it.",
    "fieldname": "show_team_whatsapp_chats",
    "fieldtype": "Check",
    "label": "Show chats from Team WhatsApp"

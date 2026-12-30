@@ -124,12 +124,13 @@ def _request(method, url, **kwargs):
 	return r.status_code, data if isinstance(data, dict) else {}
 
 
-def _get(base, path, params):
+def _read(base, path, body):
+	"""POST with a JSON body, so the user and the record name are in no address and no access log."""
 	url, key = f"{base}/api/erplink/{path}", _token_key(base)
 	token = frappe.cache.get_value(key, expires=True)
 	for last_try in (False, True):
 		token = token or _hello(base)
-		status, data = _request("GET", url, params=params, headers={"Authorization": f"Bearer {token}"})
+		status, data = _request("POST", url, json=body, headers={"Authorization": f"Bearer {token}"})
 		if status != 401 or last_try:
 			break
 		frappe.cache.delete_value(key)
@@ -152,7 +153,7 @@ def _ask(path, doctype, name, **params):
 	if frappe.cache.get_value(pause, expires=True):
 		return {"available": False, "message": UNAVAILABLE}
 	try:
-		data = _get(base, path, {"doctype": doctype, "name": str(name), "user": frappe.session.user, **params})
+		data = _read(base, path, {"doctype": doctype, "name": str(name), "user": frappe.session.user, **params})
 	except Unavailable as e:
 		if e.down:
 			frappe.cache.set_value(pause, 1, expires_in_sec=PAUSE_SECONDS)
@@ -162,11 +163,14 @@ def _ask(path, doctype, name, **params):
 
 
 @frappe.whitelist(methods=["GET"])
-def party_thread(doctype, name, before=None):
-	"""One page of the party's messages, oldest first. `before`: UTC time of the oldest message already on screen."""
+def party_thread(doctype, name, before=None, before_id=None):
+	"""One page of the party's messages, oldest first. `before`, `before_id`: UTC time and id of the oldest message on screen."""
 	if before and not (isinstance(before, str) and UTC_TIME.fullmatch(before)):
 		frappe.throw("Wrong time.")
-	data = _ask("thread", doctype, name, limit=PAGE, **({"before": before} if before else {}))
+	if before_id and not (before and isinstance(before_id, str) and len(before_id) <= 200):
+		frappe.throw("Wrong message.")
+	page = {k: v for k, v in (("before", before), ("before_id", before_id)) if v}
+	data = _ask("thread", doctype, name, limit=PAGE, **page)
 	if not data["available"]:
 		return data
 	if not data["linked"]:
