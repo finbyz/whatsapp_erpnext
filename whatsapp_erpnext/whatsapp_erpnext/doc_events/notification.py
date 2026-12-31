@@ -1,4 +1,5 @@
 
+import ast
 import json
 import frappe ,re
 import requests
@@ -172,7 +173,7 @@ def send_template_message(self, doc: Document, contact_no=None):
                                         message=f"{doc_data['doctype']} {doc_data['name']}: {e}\n\n{frappe.get_traceback()}",
                                     )
                                     frappe.msgprint(
-                                        f"WhatsApp message not sent, the PDF could not be made or uploaded: {frappe.utils.escape_html(str(e))}",
+                                        frappe._("WhatsApp message not sent: the PDF could not be made or uploaded. The reason is in the Error Log."),
                                         indicator="red",
                                         alert=True,
                                     )
@@ -217,7 +218,7 @@ def upload_media(content, mime_type="application/pdf"):
         data={"messaging_product": "whatsapp", "type": mime_type},
         # a plain name: the one the customer sees goes with the message
         files={"file": ("document.pdf", content, mime_type)},
-        timeout=60,
+        timeout=(5, 20),  # runs while the user submits, so a hanging Meta must not hold that up for long
     )
     try:
         result = response.json()
@@ -419,7 +420,7 @@ def save_whatsapp_log(self, data, message_id, label=None,retry=False):
     whatsapp_message = frappe.get_doc({
         "doctype": "WhatsApp Message",
         "type": "Outgoing",
-        "mesaage_data": str(data.get("template", "")),
+        "mesaage_data": json.dumps(data.get("template") or {}),
         "message": complete_message,
         "to": data.get("to"),
         "link_to": data.get("link_to"),
@@ -475,10 +476,18 @@ def retry_message(whatsapp_msg_id):
     else:
         frappe.msgprint("Failed to retry WhatsApp message", indicator="red", alert=True)
 
+def read_stored(text):
+    """Read back a dict stored on a WhatsApp Message: JSON, or the str(dict) of rows saved before."""
+    try:
+        return json.loads(text)
+    except ValueError:
+        return ast.literal_eval(text)
+
+
 def prepare_retry_data(whatsapp_msg):
     if not whatsapp_msg.mesaage_data:
         frappe.throw("Message data not found in WhatsApp message")
-    error_field = json.loads(whatsapp_msg.error_field.replace("'", '"')) # error
+    error_field = read_stored(whatsapp_msg.error_field) # error
     statuses = error_field.get("statuses", [])
     for status in statuses:
         if status.get("status") == "failed":
@@ -487,7 +496,7 @@ def prepare_retry_data(whatsapp_msg):
                 if error.get("code") == 131026:
                     return
 
-    mesaage_data = json.loads(whatsapp_msg.mesaage_data.replace("'", '"'))
+    mesaage_data = read_stored(whatsapp_msg.mesaage_data)
     return {
         "messaging_product": "whatsapp",
         "to": whatsapp_msg.to,

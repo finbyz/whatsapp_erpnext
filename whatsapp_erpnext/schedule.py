@@ -2,7 +2,7 @@ import json
 import frappe
 from frappe.integrations.utils import make_post_request
 from frappe.utils.background_jobs import enqueue
-from whatsapp_erpnext.whatsapp_erpnext.doc_events.notification import save_whatsapp_log
+from whatsapp_erpnext.whatsapp_erpnext.doc_events.notification import read_stored, save_whatsapp_log
 def schedule_whatsapp_comments():
     # Off by default. Turn on per site with either:
     #  - WhatsApp Settings > "Create Comment on Linked Document" (needs migrate), or
@@ -185,7 +185,7 @@ def prepare_retry_data(whatsapp_msg):
     if not whatsapp_msg.mesaage_data:
         return
 
-    error_field = json.loads(whatsapp_msg.error_field.replace("'", '"'))
+    error_field = read_stored(whatsapp_msg.error_field)
     statuses = error_field.get("statuses", [])
 
     for status in statuses:
@@ -195,7 +195,7 @@ def prepare_retry_data(whatsapp_msg):
                 if error.get("code") == 131026:
                     return None  # Return None to skip retry if specific error code found
 
-    mesaage_data = json.loads(whatsapp_msg.mesaage_data.replace("'", '"'))
+    mesaage_data = read_stored(whatsapp_msg.mesaage_data)
     return {
         "messaging_product": "whatsapp",
         "to": whatsapp_msg.to,

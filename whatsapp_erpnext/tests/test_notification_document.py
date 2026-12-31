@@ -2,7 +2,6 @@
 Run from the app folder:  python -m unittest whatsapp_erpnext.tests.test_notification_document
 All names and numbers here are made up."""
 
-import ast
 import importlib.util
 import json
 import pathlib
@@ -11,7 +10,8 @@ import types
 import unittest
 from unittest.mock import MagicMock, patch
 
-PATH = pathlib.Path(__file__).resolve().parents[1] / "whatsapp_erpnext/doc_events/notification.py"
+APP = pathlib.Path(__file__).resolve().parents[1]
+PATH = APP / "whatsapp_erpnext/doc_events/notification.py"
 GRAPH = "https://graph.example.com/v25.0/111"
 
 
@@ -62,6 +62,13 @@ class TestNotificationDocument(unittest.TestCase):
 		self.mod = importlib.util.module_from_spec(spec)
 		with patch.dict(sys.modules, fakes):
 			spec.loader.exec_module(self.mod)
+		# the scheduled retry has its own prepare_retry_data
+		fakes.update({"frappe.utils.background_jobs": MagicMock(), "whatsapp_erpnext": MagicMock(), "whatsapp_erpnext.whatsapp_erpnext": MagicMock(),
+					  "whatsapp_erpnext.whatsapp_erpnext.doc_events": MagicMock(), "whatsapp_erpnext.whatsapp_erpnext.doc_events.notification": self.mod})
+		spec = importlib.util.spec_from_file_location("schedule_under_test", APP / "schedule.py")
+		self.schedule = importlib.util.module_from_spec(spec)
+		with patch.dict(sys.modules, fakes):
+			spec.loader.exec_module(self.schedule)
 
 		self.notification = types.SimpleNamespace(
 			enabled=1, condition=None, custom_whatsapp_template="test_invoice", attach_print=1, print_format="Test Print",
@@ -97,10 +104,25 @@ class TestNotificationDocument(unittest.TestCase):
 		self.assertEqual([d["doctype"] for d in self.saved], ["WhatsApp Message"])
 		self.frappe.enqueue.assert_not_called()
 
-	def test_stored_message_keeps_the_media_id_for_the_retry(self):
-		self.send()
-		stored = ast.literal_eval(self.saved[0]["mesaage_data"])
-		self.assertEqual(self.header(stored["components"])["id"], "9001")
+	def test_both_retries_send_the_same_document_again(self):
+		for party in ("Test Party", "Dev's Test Shop", 'A "B" Test Co', "Dev's \"B\" Test"):
+			self.saved.clear()
+			self.send_message.reset_mock()
+			self.doc["customer_name"] = party
+			self.send()
+			sent = self.payload()["template"]
+			row = self.saved[0]
+			# new rows are JSON, rows saved by older versions are str(dict)
+			for stored in (row["mesaage_data"], str(sent)):
+				msg = types.SimpleNamespace(to=row["to"], error_field=str({"note": "Dev's", "ok": True, "x": None}), mesaage_data=stored)
+				for mod in (self.mod, self.schedule):
+					self.assertEqual(mod.prepare_retry_data(msg)["template"], sent)
+
+	def test_retry_still_skips_a_number_that_cannot_receive(self):
+		failed = {"statuses": [{"status": "failed", "errors": [{"code": 131026}]}]}
+		msg = types.SimpleNamespace(to="910000000001", error_field=str(failed), mesaage_data="{}")
+		for mod in (self.mod, self.schedule):
+			self.assertIsNone(mod.prepare_retry_data(msg))
 
 	def test_one_upload_for_all_recipients(self):
 		self.notification.recipients.append(types.SimpleNamespace(receiver_by_document_field="mobile_no"))
@@ -119,6 +141,22 @@ class TestNotificationDocument(unittest.TestCase):
 		titles = [c.kwargs.get("title") for c in self.frappe.log_error.call_args_list]
 		self.assertEqual(titles, ["WhatsApp Media Upload Failed"] * 3)
 		self.assertIn("Bad file", self.frappe.log_error.call_args_list[0].kwargs["message"])
+		self.assertEqual(self.frappe.msgprint.call_count, 3)
+
+	def test_failed_print_sends_nothing_tells_the_user_and_does_not_raise(self):
+		self.frappe.get_print.side_effect = ValueError("bad print format")
+		self.send()
+		self.requests.post.assert_not_called()
+		self.send_message.assert_not_called()
+		self.frappe.msgprint.assert_called_once()
+		self.assertIn("bad print format", self.frappe.log_error.call_args.kwargs["message"])
+
+	def test_notification_without_print_uploads_nothing(self):
+		self.notification.attach_print = 0
+		self.send()
+		self.frappe.get_print.assert_not_called()
+		self.requests.post.assert_not_called()
+		self.assertEqual([c["type"] for c in self.payload()["template"]["components"]], ["body"])
 
 	def test_template_without_document_header_uploads_nothing(self):
 		self.header_type = "TEXT"
