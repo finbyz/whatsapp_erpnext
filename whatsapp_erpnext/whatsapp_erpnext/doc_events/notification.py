@@ -398,7 +398,7 @@ def save_whatsapp_log(self, data, message_id, label=None,retry=False):
     def replace_placeholders(template, values):
         # replace {} to parameter index in message
         for index, value in enumerate(values):
-            template = re.sub(r'\{\{' + str(index) + r'\}\}', value, template, count=1)
+            template = re.sub(r'\{\{' + str(index) + r'\}\}', lambda _match: value, template, count=1)
         
         return template
     
@@ -420,7 +420,7 @@ def save_whatsapp_log(self, data, message_id, label=None,retry=False):
     whatsapp_message = frappe.get_doc({
         "doctype": "WhatsApp Message",
         "type": "Outgoing",
-        "mesaage_data": json.dumps(data.get("template") or {}),
+        "mesaage_data": to_stored(data.get("template") or {}),
         "message": complete_message,
         "to": data.get("to"),
         "link_to": data.get("link_to"),
@@ -475,6 +475,14 @@ def retry_message(whatsapp_msg_id):
         frappe.msgprint("WhatsApp message retried successfully", indicator="green", alert=False)
     else:
         frappe.msgprint("Failed to retry WhatsApp message", indicator="red", alert=True)
+
+def to_stored(data):
+    """JSON for a text field. <, > and & are written as \\u codes, else Frappe cleans the text as HTML on save."""
+    text = json.dumps(data)
+    for char in "<>&":
+        text = text.replace(char, f"\\u{ord(char):04x}")
+    return text
+
 
 def read_stored(text):
     """Read back a dict stored on a WhatsApp Message: JSON, or the str(dict) of rows saved before."""

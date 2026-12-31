@@ -105,13 +105,15 @@ class TestNotificationDocument(unittest.TestCase):
 		self.frappe.enqueue.assert_not_called()
 
 	def test_both_retries_send_the_same_document_again(self):
-		for party in ("Test Party", "Dev's Test Shop", 'A "B" Test Co', "Dev's \"B\" Test"):
+		for party in ("Test Party", "Dev's Test Shop", 'A "B" Test Co', "Dev's \"B\" Test", "A\\B Test",
+					  'Test & <b class="x">Co</b><br>City'):
 			self.saved.clear()
 			self.send_message.reset_mock()
 			self.doc["customer_name"] = party
 			self.send()
 			sent = self.payload()["template"]
 			row = self.saved[0]
+			self.assertNotRegex(row["mesaage_data"], "[<>&]")  # Frappe cleans text with these on save
 			# new rows are JSON, rows saved by older versions are str(dict)
 			for stored in (row["mesaage_data"], str(sent)):
 				msg = types.SimpleNamespace(to=row["to"], error_field=str({"note": "Dev's", "ok": True, "x": None}), mesaage_data=stored)
