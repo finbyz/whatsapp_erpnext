@@ -68,6 +68,8 @@ def create_fields(update=False):
 	from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
 
 	create_custom_fields(CUSTOM_FIELDS, update=update)
+	# the timeline of every Customer, Lead, Contact... looks up source: without this it reads the whole table
+	frappe.db.add_index("WhatsApp Message", ["source", "wa_employee", "message_datetime"])
 
 
 def setup():

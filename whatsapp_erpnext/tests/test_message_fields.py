@@ -39,6 +39,8 @@ class TestMessageFields(unittest.TestCase):
 				   {**self.fakes, "whatsapp_erpnext": MagicMock(), "whatsapp_erpnext.team_whatsapp": self.team})
 		with patch.dict(sys.modules, self.fakes):
 			mod.execute()
+		self.assertIs(self.create.call_args.kwargs["update"], False)  # a site that has the fields keeps its own changes
+		self.assertEqual(self.frappe.db.add_index.call_args.args[1][0], "source")
 		made = {f["fieldname"] for f in self.create.call_args.args[0]["WhatsApp Message"]}
 		self.assertLessEqual({"source", "wa_employee", "wa_visible_to", "wa_scope", "chat_jid", "wa_group", "wa_project"}, made)
 
