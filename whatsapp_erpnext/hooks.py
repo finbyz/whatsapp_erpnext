@@ -91,7 +91,7 @@ doctype_js = {
 # ------------
 
 # before_install = "whatsapp_erpnext.install.before_install"
-# after_install = "whatsapp_erpnext.install.after_install"
+after_install = "whatsapp_erpnext.team_whatsapp.create_fields"
 
 # Uninstallation
 # ------------

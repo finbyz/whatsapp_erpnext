@@ -62,12 +62,19 @@ CUSTOM_FIELDS = {
 }
 
 
-def setup():
-	"""One-time setup (idempotent): fields, sync role, Employee read permission, message_id index."""
+def create_fields(update=False):
+	"""Every site needs these fields, also one without Team WhatsApp: the WhatsApp Message list, the chat page, the
+	report and the scheduled jobs filter on them. Runs on install and as a patch. Gives nobody any permission."""
 	from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
+
+	create_custom_fields(CUSTOM_FIELDS, update=update)
+
+
+def setup():
+	"""One-time setup of Team WhatsApp (idempotent): fields, sync role, Employee read permission, message_id index."""
 	from frappe.permissions import add_permission, update_permission_property
 
-	create_custom_fields(CUSTOM_FIELDS, update=True)
+	create_fields(update=True)
 	if not frappe.db.exists("Role", SYNC_ROLE):
 		frappe.get_doc({"doctype": "Role", "role_name": SYNC_ROLE, "desk_access": 0}).insert(ignore_permissions=True)
 	# Employees read their own (and their reportees') Team WhatsApp rows; the permission hooks narrow it.
