@@ -1,6 +1,7 @@
 
 import json
 import frappe ,re
+import requests
 from frappe.model.document import Document
 from frappe.utils.safe_exec import get_safe_globals
 from frappe.integrations.utils import make_post_request
@@ -22,6 +23,7 @@ def send_template_message(self, doc: Document, contact_no=None):
     )
 
     if template:
+        document = None  # the uploaded print, shared by all recipients
         for row in self.recipients:
             # Use provided contact_no first, otherwise get from document field
             mobile_number = contact_no
@@ -158,65 +160,76 @@ def send_template_message(self, doc: Document, contact_no=None):
 
                     label = None
                     
-                    file_doc = None
                     if self.attach_print:
-                        # Generate PDF content
-                        pdf_file = frappe.get_print(
-                            doc_data["doctype"],
-                            doc_data["name"],
-                            print_format=self.print_format or "Standard",
-                            as_pdf=True
-                        )
-
-                        # File details
-                        filename = f'{doc_data["name"]}.pdf'
-                        now = datetime.now()
-                        formatted_datetime = now.strftime("%Y-%m-%d_%H-%M-%S")
-                        # File details
-                        filename = f'{doc_data["name"]}-{formatted_datetime}-{doc_data.get("customer_name") or doc_data.get("supplier_name") or doc_data.get("party_name") or ""}.pdf'
-                        file_doc = frappe.get_doc({
-                            "doctype": "File",
-                            # public for the moments Meta needs to fetch it, so the address must not be guessable
-                            "file_name": f"{frappe.generate_hash(length=20)}-{doc_data['name']}.pdf",
-                            "attached_to_doctype": doc_data["doctype"],
-                            "attached_to_name": doc_data["name"],
-                            "is_private": 0,  # make public
-                            "folder": "Home",  # Save directly in root folder
-                            "content": pdf_file,
-                            "decode": False
-                        })
-
-                        file_doc.insert(ignore_permissions=True)
-
-                        # Get public URL
-                        url = file_doc.file_url
-                        full_url = frappe.utils.get_url(url)
-
-                        # Append to your template data
                         if template.get("header_type") == "DOCUMENT":
+                            if not document:
+                                try:
+                                    document = upload_print(self, doc_data)
+                                except Exception as e:
+                                    # the template needs its document, so without it nothing can be sent
+                                    frappe.log_error(
+                                        title="WhatsApp Media Upload Failed",
+                                        message=f"{doc_data['doctype']} {doc_data['name']}: {e}\n\n{frappe.get_traceback()}",
+                                    )
+                                    frappe.msgprint(
+                                        f"WhatsApp message not sent, the PDF could not be made or uploaded: {frappe.utils.escape_html(str(e))}",
+                                        indicator="red",
+                                        alert=True,
+                                    )
+                                    return
+
                             data["template"]["components"].append(
                                 {
                                     "type": "header",
-                                    "parameters": [
-                                        {
-                                            "type": "document",
-                                            "document": {"link": full_url, "filename": filename},
-                                        }
-                                    ],
+                                    "parameters": [{"type": "document", "document": document}],
                                 }
                             )
 
                         label = f"{doc_data['doctype']} - {doc_data['name']}"
 
                     notify(self, data, label)
-                    if file_doc:
-                        frappe.enqueue(
-					        "whatsapp_erpnext.whatsapp_erpnext.doc_events.notification.delete_file",
-					        queue="long",
-					        job_id=f"delete_file_{file_doc.name}",  
-					        enqueue_after_commit=True,
-					        file_name=file_doc.name,
-					    )
+
+
+def upload_print(self, doc_data):
+    """Make the PDF, upload it to Meta and return the document parameter of the template header.
+
+    Sent by media ID, not by link: Meta fetches a link some seconds after it accepts the message, so the
+    file had to stay on a public address until then. An uploaded file stays with Meta for 30 days, which
+    also lets the scheduled retry send the same message again.
+    """
+    pdf_file = frappe.get_print(
+        doc_data["doctype"],
+        doc_data["name"],
+        print_format=self.print_format or "Standard",
+        as_pdf=True,
+    )
+    party = doc_data.get("customer_name") or doc_data.get("supplier_name") or doc_data.get("party_name") or ""
+    filename = f'{doc_data["name"]}-{datetime.now().strftime("%Y-%m-%d_%H-%M-%S")}-{party}.pdf'
+    return {"id": upload_media(pdf_file), "filename": filename}
+
+
+def upload_media(content, mime_type="application/pdf"):
+    """Upload a file to the WhatsApp Cloud API and return its media ID."""
+    settings = frappe.get_doc("WhatsApp Settings", "WhatsApp Settings")
+    response = requests.post(
+        f"{settings.url}/{settings.version}/{settings.phone_id}/media",
+        headers={"authorization": f"Bearer {settings.get_password('token')}"},
+        data={"messaging_product": "whatsapp", "type": mime_type},
+        # a plain name: the one the customer sees goes with the message
+        files={"file": ("document.pdf", content, mime_type)},
+        timeout=60,
+    )
+    try:
+        result = response.json()
+    except ValueError:
+        result = {}
+    if not response.ok or not result.get("id"):
+        error = (result.get("error") or {}).get("message") or "no media ID in the answer"
+        raise requests.HTTPError(f"Meta media upload failed ({response.status_code}): {error}")
+    return result["id"]
+
+
+# No longer called. Kept for jobs queued by the version before, so that their public PDFs are still deleted.
 def delete_file(file_name):
     try:
         frappe.delete_doc("File", file_name, ignore_permissions=True)
